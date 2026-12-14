@@ -1,4 +1,4 @@
--- OBLIVIO OMNIS 3.3 - CC:Tweaked Command Computer
+-- OBLIVIO OMNIS 3.3.1 - CC:Tweaked Command Computer
 local path='omnis.db'
 local db={targets={},range=256000,origin=nil}
 if fs.exists(path) then local f=fs.open(path,'r'); local d=textutils.unserialize(f.readAll()); f.close(); if type(d)=='table' and type(d.targets)=='table' then db=d end end
@@ -133,7 +133,7 @@ local function native()
  local mw,mh=physical.getSize(); hits={}
  local function hit(x,y,w,h,fn) hits[#hits+1]={x=math.floor(x/W*mw)+1,y=math.floor(y/H*mh)+1,n=math.ceil(w/W*mw)+1,hh=math.ceil(h/H*mh)+1,fn=fn} end
  local function btn(x,y,w,h,label,fn) rect(x,y,w,h,48,17,25); rect(x,y,w,3,170,45,60); txt(x+12,y+8,label,23,240,160,165); hit(x,y,w,h,fn) end
- gpu.clear(id,8,9,12); rect(0,0,W,100*scale,24,12,18); rect(0,98*scale,W,2,230,45,65); brand(24,8*scale,math.min(1.25*scale,80*scale/logoH)); txt(W*.22,18*scale,'OMNIS / SURVEILLANCE',38,240,65,80); txt(W*.22,62*scale,'OBLIVIO // STRATEGIC INTELLIGENCE / V3.3',19,160,145,155)
+ gpu.clear(id,8,9,12); rect(0,0,W,100*scale,24,12,18); rect(0,98*scale,W,2,230,45,65); brand(24,8*scale,math.min(1.25*scale,80*scale/logoH)); txt(W*.22,18*scale,'OMNIS / SURVEILLANCE',38,240,65,80); txt(W*.22,62*scale,'OBLIVIO // STRATEGIC INTELLIGENCE / V3.3.1',19,160,145,155)
  local count=0; for _,t in ipairs(db.targets) do if runtime[t.name] and runtime[t.name].online then count=count+1 end end
  txt(W*.78,32*scale,'ONLINE '..count..' / '..#db.targets,26,90,220,155)
  local top=115*scale; local bottom=H-80*scale; local split=W*.61; local cx=split*.5; local cy=(top+bottom)/2; local rad=math.min(split*.42/2.02,(bottom-top)*.43); local aspect=2.02
@@ -172,7 +172,7 @@ local function admin()
  end
  local function dashboard()
   local w,h=term.getSize(); term.setBackgroundColor(colors.black); term.clear()
-  paint(1,1,string.rep(' ',w),colors.white,colors.red); paint(2,1,'OBLIVIO / OMNIS 3.3',colors.white,colors.red)
+  paint(1,1,string.rep(' ',w),colors.white,colors.red); paint(2,1,'OBLIVIO / OMNIS 3.3.1',colors.white,colors.red)
   paint(2,2,'STRATEGIC INTELLIGENCE / '..section,colors.lightGray)
   local online=0; for _,t in ipairs(db.targets) do if runtime[t.name] and runtime[t.name].online then online=online+1 end end
   paint(2,4,'GPU '..(gpu and 'ONLINE' or 'OFFLINE'),gpu and colors.lime or colors.red)
@@ -210,8 +210,17 @@ local function admin()
   elseif line=='DIM' then line='dim '..prompt('Dimension: ')
   elseif line=='SELECT' then for i,t in ipairs(db.targets) do print(i..' '..displayName(t)..' / '..t.name) end; local i=tonumber(prompt('Target number: ')); if i and db.targets[i] then selected=i; print('Target selected') end; line='noop'
   elseif line=='CONSOLE' then print('gpu-list | gpu-retry | gpu-status'); print('gpu-create SIDE X Y Z FACE'); print('gpu-bind SIDE ID WIDTH HEIGHT'); print('gpu-off | add NAME | remove NAME'); print('origin X Z | dim ID | range N'); line=prompt('COMMAND > ') end;
- local cmd,arg=line:match('^(%S+)%s*(.-)%s*$'); if cmd=='add' then local nick,alias=arg:match('^([%w_]+)%s*(.*) local found=false; for _,t in ipairs(db.targets) do if t.name:lower()==arg:lower() then found=true end end; if not found then db.targets[#db.targets+1]={name=arg,alias=alias}; save(); print('Registered') else print('Already registered') end else print('Invalid username or alias (max 32)') end
- elseif cmd=='alias' then local nick,alias=arg:match('^([%w_]+)%s*(.*)
+ local cmd,arg=line:match('^(%S+)%s*(.-)%s*$'); if cmd=='add' or cmd=='alias' then
+  local nick,alias=arg:match('^([%w_]+)%s*(.*)$')
+  if not nick or #nick>16 or #alias>32 then print('Invalid username or alias')
+  else
+   local found
+   for _,t in ipairs(db.targets) do if t.name:lower()==nick:lower() then found=t; break end end
+   if cmd=='alias' then
+    if found then found.alias=alias; save(); print('Alias updated') else print('Target not found') end
+   elseif found then print('Already registered')
+   else db.targets[#db.targets+1]={name=nick,alias=alias}; save(); print('Registered') end
+  end
  elseif cmd=='remove' then for i=#db.targets,1,-1 do if db.targets[i].name:lower()==arg:lower() then table.remove(db.targets,i) end end; selected=math.max(1,math.min(selected,#db.targets)); page=1; save()
  elseif cmd=='gpu-list' then for _,n in ipairs(peripheral.getNames()) do if peripheral.hasType(n,'directgpu') then local g=peripheral.wrap(n); print(n); for _,i in ipairs(g.listDisplays()) do print(i..' '..textutils.serialize(g.getDisplayInfo(i))) end end end
  elseif cmd=='gpu-create' then local side,x,y,z,face=arg:match('^(%S+)%s+(%-?%d+)%s+(%-?%d+)%s+(%-?%d+)%s+(%a+)$'); if side then local g=peripheral.wrap(side); if g and peripheral.hasType(side,'directgpu') then local ok,i=pcall(g.createDisplayWithResolution,tonumber(x),tonumber(y),tonumber(z),face,8,5,2); if not ok or type(i)~='number' then ok,i=pcall(g.createDisplayAt,tonumber(x),tonumber(y),tonumber(z),face,8,5) end; print(ok and textutils.serialize(i) or tostring(i)); if ok and type(i)=='number' then print(textutils.serialize(g.getDisplayInfo(i))) end end end
