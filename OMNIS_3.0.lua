@@ -1,4 +1,4 @@
--- OBLIVIO OMNIS 3.0.4 - CC:Tweaked Command Computer
+-- OBLIVIO OMNIS 3.1 - CC:Tweaked Command Computer
 local path='omnis.db'
 local db={targets={},range=256,origin=nil}
 if fs.exists(path) then local f=fs.open(path,'r'); local d=textutils.unserialize(f.readAll()); f.close(); if type(d)=='table' and type(d.targets)=='table' then db=d end end
@@ -131,12 +131,12 @@ local function native()
  local function brand(x,y,k) for _,v in ipairs(logo) do rect(x+v[1]*k,y+v[2]*k,v[3]*k,k,205,210,218) end end
  local mw,mh=physical.getSize(); hits={}
  local function hit(x,y,w,h,fn) hits[#hits+1]={x=math.floor(x/W*mw)+1,y=math.floor(y/H*mh)+1,n=math.ceil(w/W*mw)+1,hh=math.ceil(h/H*mh)+1,fn=fn} end
- local function btn(x,y,w,h,label,fn) rect(x,y,w,h,48,17,25); txt(x+12,y+8,label,23,240,160,165); hit(x,y,w,h,fn) end
- gpu.clear(id,8,9,12); rect(0,0,W,100*scale,24,12,18); rect(0,98*scale,W,2,230,45,65); brand(24,8*scale,math.min(1.25*scale,80*scale/logoH)); txt(W*.22,18*scale,'OMNIS / SURVEILLANCE',38,240,65,80); txt(W*.22,62*scale,'OBLIVIO // STRATEGIC INTELLIGENCE / V3.0',19,160,145,155)
+ local function btn(x,y,w,h,label,fn) rect(x,y,w,h,48,17,25); rect(x,y,w,3,170,45,60); txt(x+12,y+8,label,23,240,160,165); hit(x,y,w,h,fn) end
+ gpu.clear(id,8,9,12); rect(0,0,W,100*scale,24,12,18); rect(0,98*scale,W,2,230,45,65); brand(24,8*scale,math.min(1.25*scale,80*scale/logoH)); txt(W*.22,18*scale,'OMNIS / SURVEILLANCE',38,240,65,80); txt(W*.22,62*scale,'OBLIVIO // STRATEGIC INTELLIGENCE / V3.1',19,160,145,155)
  local count=0; for _,t in ipairs(db.targets) do if runtime[t.name] and runtime[t.name].online then count=count+1 end end
  txt(W*.78,32*scale,'ONLINE '..count..' / '..#db.targets,26,90,220,155)
  local top=115*scale; local bottom=H-80*scale; local split=W*.61; local cx=split*.5; local cy=(top+bottom)/2; local rad=math.min(split*.42/2.02,(bottom-top)*.43); local aspect=2.02
- rect(12,top,split-24,bottom-top,14,12,18); rect(split,top,W-split-12,bottom-top,19,15,22)
+ rect(12,top,split-24,bottom-top,14,12,18); rect(split,top,W-split-12,bottom-top,19,15,22); rect(12,top,split-24,3,125,35,48); rect(split,top,W-split-12,3,125,35,48); rect(split,top,3,bottom-top,80,30,40)
  local target=db.targets[selected]; local origin=db.origin; local dimension=db.dimension or 'minecraft:overworld'; if follow and target and target.last then origin=target.last; dimension=origin.dim end
  if tab=='RADAR' then
  for j=1,4 do for i=0,159 do local a=i*math.pi/80; local b=a+math.pi/80; line(cx+math.cos(a)*rad*aspect*j/4,cy+math.sin(a)*rad*j/4,cx+math.cos(b)*rad*aspect*j/4,cy+math.sin(b)*rad*j/4,85,36,48) end end
@@ -154,11 +154,41 @@ local function native()
  gpu.updateDisplay(id)
 end
 
-local function render() sleep(3); local retry=0; while true do if not gpu and db.gpu and os.clock()>=retry then retry=os.clock()+5; bind() end; phase=(phase+0.12)%(2*math.pi); if gpu then mon=virtual; local ok,e=pcall(function() native() end); if not ok then gpuError=tostring(e); gpu=nil; hits={}; print('DIRECTGPU ERROR: '..gpuError) end else physical.setBackgroundColor(colors.black); physical.clear(); physical.setCursorPos(1,1); physical.setTextColor(colors.red); physical.write('DIRECTGPU OFFLINE - see gpu-status'); hits={} end; sleep(0.25) end end
+local function render() sleep(3); local retry=0; while true do if not gpu and db.gpu and os.clock()>=retry then retry=os.clock()+5; bind() end; phase=(phase+0.12)%(2*math.pi); if gpu then mon=virtual; local ok,e=pcall(function() native() end); if not ok then gpuError=tostring(e); gpu=nil; hits={}; -- GPU error retained for diagnostics
+ end else physical.setBackgroundColor(colors.black); physical.clear(); physical.setCursorPos(1,1); physical.setTextColor(colors.red); physical.write('DIRECTGPU OFFLINE - see gpu-status'); hits={} end; sleep(0.25) end end
 local function touch() while true do local _,side,x,y=os.pullEvent('monitor_touch'); if side==peripheral.getName(physical) then for _,b in ipairs(hits) do if y>=b.y and y<b.y+(b.hh or 1) and x>=b.x and x<b.x+b.n then b.fn(); break end end end end end
 local function admin()
- term.clear(); term.setCursorPos(1,1); term.setTextColor(colors.red); print('OBLIVIO // OMNIS 3.0.4'); term.setTextColor(colors.white); print('01 REGISTER | 02 REMOVE | 03 TARGETS'); print('04 RANGE | 05 GPU STATUS | 06 ARCHIVES'); print('07 FOLLOW | 08 DIAGNOSTICS | 09 MENU'); print('gpu-list | gpu-create SIDE X Y Z FACE | gpu-bind SIDE ID WIDTH HEIGHT | gpu-status | gpu-off'); print('add NAME | remove NAME | list | origin X Z | dim ID | range N')
- while true do write('OMNIS> '); local line=read(); if line=='01' then write('Nickname: '); line='add '..read() elseif line=='02' then write('Nickname: '); line='remove '..read() elseif line=='03' then line='list' elseif line=='04' then write('Range: '); line='range '..read() elseif line=='05' then line='gpu-status' elseif line=='06' then line='archives' elseif line=='07' then line='follow' elseif line=='08' then line='gpu-list' elseif line=='09' then line='menu' end; local cmd,arg=line:match('^(%S+)%s*(.-)%s*$'); if cmd=='add' and arg:match('^[%w_]+$') and #arg<=16 then local found=false; for _,t in ipairs(db.targets) do if t.name:lower()==arg:lower() then found=true end end; if not found then db.targets[#db.targets+1]={name=arg}; save(); print('Registered') end
+ local function paint(x,y,v,fg,bg)
+  local w,h=term.getSize(); if y>h then return end
+  term.setCursorPos(x,y); term.setTextColor(fg or colors.white); term.setBackgroundColor(bg or colors.black); term.write(tostring(v):sub(1,w-x+1))
+ end
+ local function dashboard()
+  local w,h=term.getSize(); term.setBackgroundColor(colors.black); term.clear()
+  paint(1,1,string.rep(' ',w),colors.white,colors.red)
+  paint(2,1,'OBLIVIO  /  OMNIS  3.1',colors.white,colors.red)
+  paint(2,2,'STRATEGIC SURVEILLANCE',colors.lightGray)
+  local online=0; for _,t in ipairs(db.targets) do if runtime[t.name] and runtime[t.name].online then online=online+1 end end
+  paint(2,4,'GPU: '..(gpu and 'ONLINE' or 'OFFLINE'),gpu and colors.lime or colors.red)
+  paint(25,4,'TARGETS: '..online..'/'..#db.targets,colors.white)
+  paint(2,5,string.rep('-',w-2),colors.gray)
+  paint(2,6,'01  TARGET MANAGEMENT',colors.red)
+  paint(4,7,'[1] Register     [2] Remove',colors.white)
+  paint(4,8,'[3] Live intelligence',colors.white)
+  paint(2,10,'02  RADAR CONTROL',colors.red)
+  paint(4,11,'[4] Range        [7] Follow',colors.white)
+  paint(2,13,'03  SYSTEM OPERATIONS',colors.red)
+  paint(4,14,'[5] GPU status   [8] Diagnostics',colors.white)
+  paint(4,15,'[6] Archives     [9] Console',colors.white)
+  paint(2,h-2,string.rep('-',w-2),colors.gray)
+  paint(2,h-1,'SELECT OPTION / TYPE COMMAND',colors.lightGray)
+  term.setCursorPos(2,h); term.setTextColor(colors.red); write('OMNIS > '); term.setTextColor(colors.white)
+ end
+ local function prompt(label) term.setTextColor(colors.lightGray); write(label); term.setTextColor(colors.white); return read() end
+ while true do
+  dashboard(); local line=read(); term.setBackgroundColor(colors.black); term.clear(); term.setCursorPos(1,1); term.setTextColor(colors.red); print(' OBLIVIO / OPERATIONS'); term.setTextColor(colors.white); print(string.rep('-',term.getSize()))
+  local n=tonumber(line)
+  if n==1 then line='add '..prompt('Nickname: ') elseif n==2 then line='remove '..prompt('Nickname: ') elseif n==3 then line='list' elseif n==4 then line='range '..prompt('Range: ') elseif n==5 then line='gpu-status' elseif n==6 then line='archives' elseif n==7 then line='follow' elseif n==8 then line='gpu-list' elseif n==9 then print('gpu-list | gpu-retry | gpu-status'); print('gpu-create SIDE X Y Z FACE'); print('gpu-bind SIDE ID WIDTH HEIGHT'); print('gpu-off | add NAME | remove NAME'); print('origin X Z | dim ID | range N'); line=prompt('COMMAND > ') end;
+ local cmd,arg=line:match('^(%S+)%s*(.-)%s*$'); if cmd=='add' and arg:match('^[%w_]+$') and #arg<=16 then local found=false; for _,t in ipairs(db.targets) do if t.name:lower()==arg:lower() then found=true end end; if not found then db.targets[#db.targets+1]={name=arg}; save(); print('Registered') end
  elseif cmd=='remove' then for i=#db.targets,1,-1 do if db.targets[i].name:lower()==arg:lower() then table.remove(db.targets,i) end end; selected=math.max(1,math.min(selected,#db.targets)); page=1; save()
  elseif cmd=='gpu-list' then for _,n in ipairs(peripheral.getNames()) do if peripheral.hasType(n,'directgpu') then local g=peripheral.wrap(n); print(n); for _,i in ipairs(g.listDisplays()) do print(i..' '..textutils.serialize(g.getDisplayInfo(i))) end end end
  elseif cmd=='gpu-create' then local side,x,y,z,face=arg:match('^(%S+)%s+(%-?%d+)%s+(%-?%d+)%s+(%-?%d+)%s+(%a+)$'); if side then local g=peripheral.wrap(side); if g and peripheral.hasType(side,'directgpu') then local ok,i=pcall(g.createDisplayWithResolution,tonumber(x),tonumber(y),tonumber(z),face,8,5,2); if not ok or type(i)~='number' then ok,i=pcall(g.createDisplayAt,tonumber(x),tonumber(y),tonumber(z),face,8,5) end; print(ok and textutils.serialize(i) or tostring(i)); if ok and type(i)=='number' then print(textutils.serialize(g.getDisplayInfo(i))) end end end
@@ -169,11 +199,13 @@ local function admin()
  elseif cmd=='archives' then for i=math.max(1,#events-12),#events do local e=events[i]; print(e.name..' '..e.status) end
  elseif cmd=='follow' then follow=not follow; print('Follow: '..tostring(follow))
  elseif cmd=='menu' then print('01 Register | 02 Remove | 03 Targets | 04 Range | 05 GPU | 06 Archives | 07 Follow | 08 Diagnostics')
- elseif cmd=='list' then for _,t in ipairs(db.targets) do print(t.name) end
+ elseif cmd=='list' then for _,t in ipairs(db.targets) do local rr=runtime[t.name]; term.setTextColor(rr and rr.online and colors.lime or colors.gray); print((rr and rr.online and '[LIVE] ' or '[OFF]  ')..t.name); term.setTextColor(colors.white); if t.last then print(('  X %.0f Y %.0f Z %.0f'):format(t.last.x,t.last.y,t.last.z)) end end
  elseif cmd=='origin' then local x,z=arg:match('^(%-?%d+)%s+(%-?%d+)$'); if x then db.origin.x=tonumber(x); db.origin.z=tonumber(z); save() end
  elseif cmd=='dim' and arg:match('^[%w_:%-./]+$') then db.dimension=arg; save()
  elseif cmd=='range' and tonumber(arg) and tonumber(arg)>=16 then db.range=tonumber(arg); save()
- else print('add NAME | remove NAME | list | origin X Z | dim ID | range N') end end
+ else print('Unknown command / use option 9') end
+ term.setTextColor(colors.lightGray); print(''); write('ENTER / RETURN TO DASHBOARD'); read(); term.setTextColor(colors.white)
+ end
 end
 local function autosave() while true do sleep(10); save() end end
 parallel.waitForAny(poll,render,touch,admin,autosave)
