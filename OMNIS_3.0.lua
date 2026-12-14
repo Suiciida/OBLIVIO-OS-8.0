@@ -1,4 +1,4 @@
--- OBLIVIO OMNIS 3.2 - CC:Tweaked Command Computer
+-- OBLIVIO OMNIS 3.3 - CC:Tweaked Command Computer
 local path='omnis.db'
 local db={targets={},range=256000,origin=nil}
 if fs.exists(path) then local f=fs.open(path,'r'); local d=textutils.unserialize(f.readAll()); f.close(); if type(d)=='table' and type(d.targets)=='table' then db=d end end
@@ -80,6 +80,7 @@ end
 -- Initial binding deferred to render worker after peripherals settle.
 
 local trails,events={},db.events or {}; db.events=events; local follow=false; local tab='RADAR'; local selected=1; local page=1; local phase=0; local hits={}; local runtime={}
+local function displayName(t) return t.alias and t.alias~='' and t.alias or t.name end
 local function query(name,key)
  local ok,lines=commands.exec('data get entity '..name..' '..key)
  if ok and lines and lines[1] then return lines[1] end
@@ -132,7 +133,7 @@ local function native()
  local mw,mh=physical.getSize(); hits={}
  local function hit(x,y,w,h,fn) hits[#hits+1]={x=math.floor(x/W*mw)+1,y=math.floor(y/H*mh)+1,n=math.ceil(w/W*mw)+1,hh=math.ceil(h/H*mh)+1,fn=fn} end
  local function btn(x,y,w,h,label,fn) rect(x,y,w,h,48,17,25); rect(x,y,w,3,170,45,60); txt(x+12,y+8,label,23,240,160,165); hit(x,y,w,h,fn) end
- gpu.clear(id,8,9,12); rect(0,0,W,100*scale,24,12,18); rect(0,98*scale,W,2,230,45,65); brand(24,8*scale,math.min(1.25*scale,80*scale/logoH)); txt(W*.22,18*scale,'OMNIS / SURVEILLANCE',38,240,65,80); txt(W*.22,62*scale,'OBLIVIO // STRATEGIC INTELLIGENCE / V3.2',19,160,145,155)
+ gpu.clear(id,8,9,12); rect(0,0,W,100*scale,24,12,18); rect(0,98*scale,W,2,230,45,65); brand(24,8*scale,math.min(1.25*scale,80*scale/logoH)); txt(W*.22,18*scale,'OMNIS / SURVEILLANCE',38,240,65,80); txt(W*.22,62*scale,'OBLIVIO // STRATEGIC INTELLIGENCE / V3.3',19,160,145,155)
  local count=0; for _,t in ipairs(db.targets) do if runtime[t.name] and runtime[t.name].online then count=count+1 end end
  txt(W*.78,32*scale,'ONLINE '..count..' / '..#db.targets,26,90,220,155)
  local top=115*scale; local bottom=H-80*scale; local split=W*.61; local cx=split*.5; local cy=(top+bottom)/2; local rad=math.min(split*.42/2.02,(bottom-top)*.43); local aspect=2.02
@@ -144,12 +145,12 @@ local function native()
  for j=0,9 do local a=phase-j*.035; line(cx,cy,cx+math.cos(a)*rad*aspect,cy+math.sin(a)*rad,math.floor(220-j*17),35,52) end
  txt(cx-8,cy-rad-30*scale,'N',22); txt(cx-8,cy+rad+8,'S',22); txt(cx-rad*aspect-30,cy,'W',22); txt(cx+rad*aspect+12,cy,'E',22)
  local function project(p) local x,z=(p.x-origin.x)/db.range,(p.z-origin.z)/db.range; local d=math.sqrt(x*x+z*z); if d>1 then x,z=x/d,z/d end; return cx+x*rad*aspect,cy+z*rad,d end
- for i,t in ipairs(db.targets) do local p=t.last; local r=runtime[t.name]; if p and r and r.online and p.dim==dimension then local tr=trails[t.name] or {}; local ax,ay; for _,v in ipairs(tr) do if v.dim==dimension then local x,y=project(v); if ax then line(ax,ay,x,y,95,35,48) end; ax,ay=x,y end end; local x,y,d=project(p); rect(x-5,y-5,10,10,245,65,d>1 and 20 or 85); if i==selected then rect(x-12,y-12,24,2,255,180,185); rect(x-12,y+12,24,2,255,180,185) end; txt(math.min(x+14,split-220),y-20,t.name,20,245,150,155) end end
+ for i,t in ipairs(db.targets) do local p=t.last; local r=runtime[t.name]; if p and r and r.online and p.dim==dimension then local tr=trails[t.name] or {}; local ax,ay; for _,v in ipairs(tr) do if v.dim==dimension then local x,y=project(v); if ax then line(ax,ay,x,y,95,35,48) end; ax,ay=x,y end end; local x,y,d=project(p); rect(x-5,y-5,10,10,245,65,d>1 and 20 or 85); if i==selected then rect(x-12,y-12,24,2,255,180,185); rect(x-12,y+12,24,2,255,180,185) end; txt(math.min(x+14,split-220),y-20,displayName(t),20,245,150,155) end end
  txt(28,top+12,'LIVE RADAR / '..dimension,22,180,100,115); txt(28,bottom-35*scale,'RANGE '..db.range..' BLOCKS',20)
  else txt(28,top+15,'SIGNAL ARCHIVES',32,240,65,80); for i=1,math.min(#events,12) do local e=events[#events-i+1]; txt(32,top+(40+i*38)*scale,e.name..' / '..e.status,24) end end
  local sx=split+24; txt(sx,top+12,'REGISTERED TARGETS',27,240,65,80); local rows=math.max(1,math.floor((bottom-top-260*scale)/(42*scale))); page=math.min(page,math.max(1,math.ceil(#db.targets/rows)))
- for j=1,rows do local i=(page-1)*rows+j; local t=db.targets[i]; if t then local y=top+(50+(j-1)*42)*scale; rect(sx,y,W-sx-30,38*scale,i==selected and 65 or 30,20,30); txt(sx+10,y+5,t.name,25); local online=runtime[t.name] and runtime[t.name].online; txt(W-230*scale,y+5,online and 'TRACKING' or 'OFFLINE',20,online and 80 or 180,online and 220 or 110,120); hit(sx,y,W-sx-30,38*scale,function() selected=i end) end end
- local y=bottom-205*scale; txt(sx,y,'TARGET INTELLIGENCE',26,240,65,80); if target then local p=target.last; txt(sx,y+38*scale,target.name,30); if p then txt(sx,y+78*scale,('X %.1f  Y %.1f  Z %.1f'):format(p.x,p.y,p.z),24); txt(sx,y+115*scale,p.dim,23); txt(sx,y+150*scale,('VELOCITY %.1f b/s'):format(runtime[target.name] and runtime[target.name].online and runtime[target.name].speed or 0),23); txt(sx,y+180*scale,('DISTANCE %.0f b'):format(math.sqrt((p.x-db.origin.x)^2+(p.z-db.origin.z)^2)),18) end end
+ for j=1,rows do local i=(page-1)*rows+j; local t=db.targets[i]; if t then local y=top+(50+(j-1)*42)*scale; rect(sx,y,W-sx-30,38*scale,i==selected and 65 or 30,20,30); txt(sx+10,y+5,displayName(t),25); local online=runtime[t.name] and runtime[t.name].online; txt(W-230*scale,y+5,online and 'TRACKING' or 'OFFLINE',20,online and 80 or 180,online and 220 or 110,120); hit(sx,y,W-sx-30,38*scale,function() selected=i end) end end
+ local y=bottom-205*scale; txt(sx,y,'TARGET INTELLIGENCE',26,240,65,80); if target then local p=target.last; txt(sx,y+38*scale,displayName(target)..(target.alias and target.alias~='' and ' / '..target.name or ''),30); if p then txt(sx,y+78*scale,('X %.1f  Y %.1f  Z %.1f'):format(p.x,p.y,p.z),24); txt(sx,y+115*scale,p.dim,23); txt(sx,y+150*scale,('VELOCITY %.1f b/s'):format(runtime[target.name] and runtime[target.name].online and runtime[target.name].speed or 0),23); txt(sx,y+180*scale,('DISTANCE %.0f b'):format(math.sqrt((p.x-db.origin.x)^2+(p.z-db.origin.z)^2)),18) end end
  local bw=W/7; local labels={'RADAR','ARCHIVES','ZOOM +','ZOOM -',follow and 'FOLLOW ON' or 'FOLLOW OFF','PREV','NEXT'}; local actions={function() tab='RADAR' end,function() tab='ARCHIVES' end,function() db.range=math.max(256000,db.range/2); save() end,function() db.range=math.min(33554432,db.range*2); save() end,function() follow=not follow end,function() page=math.max(1,page-1) end,function() page=math.min(math.max(1,math.ceil(#db.targets/rows)),page+1) end}; for i=1,7 do btn((i-1)*bw+5,H-65*scale,bw-10,55*scale,labels[i],actions[i]) end
  gpu.updateDisplay(id)
 end
@@ -160,7 +161,7 @@ local function touch() while true do local _,side,x,y=os.pullEvent('monitor_touc
 local function admin()
  local menus={
  MAIN={{'Target management','TARGETS'},{'Radar configuration','RADAR'},{'Signal archives','archives'},{'GPU and diagnostics','GPU'},{'Command console','CONSOLE'}},
- TARGETS={{'Register nickname','ADD'},{'Remove nickname','REMOVE'},{'Live intelligence','list'},{'Select tracked player','SELECT'}},
+ TARGETS={{'Register nickname','ADD'},{'Remove nickname','REMOVE'},{'Live intelligence','list'},{'Select tracked player','SELECT'},{'Edit SMP alias','ALIAS'}},
  RADAR={{'Set radar range','RANGE'},{'Range: 256,000 blocks','range 256000'},{'Range: 1,000,000 blocks','range 1000000'},{'Toggle follow mode','follow'},{'Set radar origin','ORIGIN'},{'Set dimension','DIM'}},
  GPU={{'Connection status','gpu-status'},{'Enumerate displays','gpu-list'},{'Reconnect GPU','gpu-retry'},{'Enable GPU','gpu-bind left 0 2624 810'}}
  }
@@ -171,7 +172,7 @@ local function admin()
  end
  local function dashboard()
   local w,h=term.getSize(); term.setBackgroundColor(colors.black); term.clear()
-  paint(1,1,string.rep(' ',w),colors.white,colors.red); paint(2,1,'OBLIVIO / OMNIS 3.2',colors.white,colors.red)
+  paint(1,1,string.rep(' ',w),colors.white,colors.red); paint(2,1,'OBLIVIO / OMNIS 3.3',colors.white,colors.red)
   paint(2,2,'STRATEGIC INTELLIGENCE / '..section,colors.lightGray)
   local online=0; for _,t in ipairs(db.targets) do if runtime[t.name] and runtime[t.name].online then online=online+1 end end
   paint(2,4,'GPU '..(gpu and 'ONLINE' or 'OFFLINE'),gpu and colors.lime or colors.red)
@@ -201,14 +202,85 @@ local function admin()
  end
  while true do
   local line=choose(); term.setBackgroundColor(colors.black); term.clear(); term.setCursorPos(1,1); term.setTextColor(colors.red); print(' OBLIVIO / OPERATIONS'); term.setTextColor(colors.white); print(string.rep('-',term.getSize()))
-  if line=='ADD' then line='add '..prompt('Nickname: ')
+  if line=='ADD' then local nick=prompt('Minecraft username: '); local alias=prompt('SMP alias (optional): '); line='add '..nick..(alias~='' and ' '..alias or '')
+  elseif line=='ALIAS' then line='alias '..prompt('Minecraft username: ')..' '..prompt('New SMP alias (empty clears): ')
   elseif line=='REMOVE' then line='remove '..prompt('Nickname: ')
   elseif line=='RANGE' then line='range '..prompt('Range (min 256000): ')
   elseif line=='ORIGIN' then line='origin '..prompt('X Z: ')
   elseif line=='DIM' then line='dim '..prompt('Dimension: ')
-  elseif line=='SELECT' then for i,t in ipairs(db.targets) do print(i..' '..t.name) end; local i=tonumber(prompt('Target number: ')); if i and db.targets[i] then selected=i; print('Target selected') end; line='noop'
+  elseif line=='SELECT' then for i,t in ipairs(db.targets) do print(i..' '..displayName(t)..' / '..t.name) end; local i=tonumber(prompt('Target number: ')); if i and db.targets[i] then selected=i; print('Target selected') end; line='noop'
   elseif line=='CONSOLE' then print('gpu-list | gpu-retry | gpu-status'); print('gpu-create SIDE X Y Z FACE'); print('gpu-bind SIDE ID WIDTH HEIGHT'); print('gpu-off | add NAME | remove NAME'); print('origin X Z | dim ID | range N'); line=prompt('COMMAND > ') end;
- local cmd,arg=line:match('^(%S+)%s*(.-)%s*$'); if cmd=='add' and arg:match('^[%w_]+$') and #arg<=16 then local found=false; for _,t in ipairs(db.targets) do if t.name:lower()==arg:lower() then found=true end end; if not found then db.targets[#db.targets+1]={name=arg}; save(); print('Registered') end
+ local cmd,arg=line:match('^(%S+)%s*(.-)%s*$'); if cmd=='add' then local nick,alias=arg:match('^([%w_]+)%s*(.*) local found=false; for _,t in ipairs(db.targets) do if t.name:lower()==arg:lower() then found=true end end; if not found then db.targets[#db.targets+1]={name=arg,alias=alias}; save(); print('Registered') else print('Already registered') end else print('Invalid username or alias (max 32)') end
+ elseif cmd=='alias' then local nick,alias=arg:match('^([%w_]+)%s*(.*)
+ elseif cmd=='remove' then for i=#db.targets,1,-1 do if db.targets[i].name:lower()==arg:lower() then table.remove(db.targets,i) end end; selected=math.max(1,math.min(selected,#db.targets)); page=1; save()
+ elseif cmd=='gpu-list' then for _,n in ipairs(peripheral.getNames()) do if peripheral.hasType(n,'directgpu') then local g=peripheral.wrap(n); print(n); for _,i in ipairs(g.listDisplays()) do print(i..' '..textutils.serialize(g.getDisplayInfo(i))) end end end
+ elseif cmd=='gpu-create' then local side,x,y,z,face=arg:match('^(%S+)%s+(%-?%d+)%s+(%-?%d+)%s+(%-?%d+)%s+(%a+)$'); if side then local g=peripheral.wrap(side); if g and peripheral.hasType(side,'directgpu') then local ok,i=pcall(g.createDisplayWithResolution,tonumber(x),tonumber(y),tonumber(z),face,8,5,2); if not ok or type(i)~='number' then ok,i=pcall(g.createDisplayAt,tonumber(x),tonumber(y),tonumber(z),face,8,5) end; print(ok and textutils.serialize(i) or tostring(i)); if ok and type(i)=='number' then print(textutils.serialize(g.getDisplayInfo(i))) end end end
+ elseif cmd=='gpu-bind' then local side,i,w,h=arg:match('^(%S+)%s+(%d+)%s+(%d+)%s+(%d+)$'); if side and tonumber(w)>0 and tonumber(h)>0 then db.gpuDisabled=false; db.gpu={side=side,id=tonumber(i),width=tonumber(w),height=tonumber(h)}; bind(); save(); print(gpuError or 'GPU bound') end
+ elseif cmd=='gpu-off' then db.gpuDisabled=true; db.gpu=nil; bind(); save()
+ elseif cmd=='gpu-status' then print(gpuError or 'GPU active'); if db.gpu then print(textutils.serialize(db.gpu)) end
+ elseif cmd=='gpu-retry' then bind(); print(gpuError or 'GPU active')
+ elseif cmd=='archives' then for i=math.max(1,#events-12),#events do local e=events[i]; print(e.name..' '..e.status) end
+ elseif cmd=='follow' then follow=not follow; print('Follow: '..tostring(follow))
+ elseif cmd=='menu' then print('01 Register | 02 Remove | 03 Targets | 04 Range | 05 GPU | 06 Archives | 07 Follow | 08 Diagnostics')
+ elseif cmd=='list' then for _,t in ipairs(db.targets) do local rr=runtime[t.name]; term.setTextColor(rr and rr.online and colors.lime or colors.gray); print((rr and rr.online and '[LIVE] ' or '[OFF]  ')..displayName(t)); term.setTextColor(colors.white); if t.alias and t.alias~='' then print('  MC: '..t.name) end; if t.last then print(('  X %.0f Y %.0f Z %.0f'):format(t.last.x,t.last.y,t.last.z)) end end
+ elseif cmd=='origin' then local x,z=arg:match('^(%-?%d+)%s+(%-?%d+)$'); if x then db.origin.x=tonumber(x); db.origin.z=tonumber(z); save() end
+ elseif cmd=='dim' and arg:match('^[%w_:%-./]+$') then db.dimension=arg; save()
+ elseif cmd=='range' and tonumber(arg) and tonumber(arg)>=256000 and tonumber(arg)<=33554432 then db.range=tonumber(arg); save(); print('Range: '..db.range)
+ elseif cmd=='noop' then
+ elseif cmd=='range' then print('Allowed: 256000 - 33554432')
+ else print('Unknown command / use option 9') end
+ term.setTextColor(colors.lightGray); print(''); write('Q / ENTER - RETURN'); repeat local _,k=os.pullEvent('key') until k==keys.q or k==keys.enter; term.setTextColor(colors.white)
+ end
+end
+local function autosave() while true do sleep(10); save() end end
+parallel.waitForAny(poll,render,touch,admin,autosave)
+); if nick and #nick<=16 and #alias<=32 then arg=nick; local found=false; for _,t in ipairs(db.targets) do if t.name:lower()==arg:lower() then found=true end end; if not found then db.targets[#db.targets+1]={name=arg}; save(); print('Registered') end
+ elseif cmd=='remove' then for i=#db.targets,1,-1 do if db.targets[i].name:lower()==arg:lower() then table.remove(db.targets,i) end end; selected=math.max(1,math.min(selected,#db.targets)); page=1; save()
+ elseif cmd=='gpu-list' then for _,n in ipairs(peripheral.getNames()) do if peripheral.hasType(n,'directgpu') then local g=peripheral.wrap(n); print(n); for _,i in ipairs(g.listDisplays()) do print(i..' '..textutils.serialize(g.getDisplayInfo(i))) end end end
+ elseif cmd=='gpu-create' then local side,x,y,z,face=arg:match('^(%S+)%s+(%-?%d+)%s+(%-?%d+)%s+(%-?%d+)%s+(%a+)$'); if side then local g=peripheral.wrap(side); if g and peripheral.hasType(side,'directgpu') then local ok,i=pcall(g.createDisplayWithResolution,tonumber(x),tonumber(y),tonumber(z),face,8,5,2); if not ok or type(i)~='number' then ok,i=pcall(g.createDisplayAt,tonumber(x),tonumber(y),tonumber(z),face,8,5) end; print(ok and textutils.serialize(i) or tostring(i)); if ok and type(i)=='number' then print(textutils.serialize(g.getDisplayInfo(i))) end end end
+ elseif cmd=='gpu-bind' then local side,i,w,h=arg:match('^(%S+)%s+(%d+)%s+(%d+)%s+(%d+)$'); if side and tonumber(w)>0 and tonumber(h)>0 then db.gpuDisabled=false; db.gpu={side=side,id=tonumber(i),width=tonumber(w),height=tonumber(h)}; bind(); save(); print(gpuError or 'GPU bound') end
+ elseif cmd=='gpu-off' then db.gpuDisabled=true; db.gpu=nil; bind(); save()
+ elseif cmd=='gpu-status' then print(gpuError or 'GPU active'); if db.gpu then print(textutils.serialize(db.gpu)) end
+ elseif cmd=='gpu-retry' then bind(); print(gpuError or 'GPU active')
+ elseif cmd=='archives' then for i=math.max(1,#events-12),#events do local e=events[i]; print(e.name..' '..e.status) end
+ elseif cmd=='follow' then follow=not follow; print('Follow: '..tostring(follow))
+ elseif cmd=='menu' then print('01 Register | 02 Remove | 03 Targets | 04 Range | 05 GPU | 06 Archives | 07 Follow | 08 Diagnostics')
+ elseif cmd=='list' then for _,t in ipairs(db.targets) do local rr=runtime[t.name]; term.setTextColor(rr and rr.online and colors.lime or colors.gray); print((rr and rr.online and '[LIVE] ' or '[OFF]  ')..t.name); term.setTextColor(colors.white); if t.last then print(('  X %.0f Y %.0f Z %.0f'):format(t.last.x,t.last.y,t.last.z)) end end
+ elseif cmd=='origin' then local x,z=arg:match('^(%-?%d+)%s+(%-?%d+)$'); if x then db.origin.x=tonumber(x); db.origin.z=tonumber(z); save() end
+ elseif cmd=='dim' and arg:match('^[%w_:%-./]+$') then db.dimension=arg; save()
+ elseif cmd=='range' and tonumber(arg) and tonumber(arg)>=256000 and tonumber(arg)<=33554432 then db.range=tonumber(arg); save(); print('Range: '..db.range)
+ elseif cmd=='noop' then
+ elseif cmd=='range' then print('Allowed: 256000 - 33554432')
+ else print('Unknown command / use option 9') end
+ term.setTextColor(colors.lightGray); print(''); write('Q / ENTER - RETURN'); repeat local _,k=os.pullEvent('key') until k==keys.q or k==keys.enter; term.setTextColor(colors.white)
+ end
+end
+local function autosave() while true do sleep(10); save() end end
+parallel.waitForAny(poll,render,touch,admin,autosave)
+); local found=false; if nick and #alias<=32 then for _,t in ipairs(db.targets) do if t.name:lower()==nick:lower() then t.alias=alias; save(); found=true; print('Alias updated'); break end end end; if not found then print('Target not found or invalid alias') end
+ elseif cmd=='remove' then for i=#db.targets,1,-1 do if db.targets[i].name:lower()==arg:lower() then table.remove(db.targets,i) end end; selected=math.max(1,math.min(selected,#db.targets)); page=1; save()
+ elseif cmd=='gpu-list' then for _,n in ipairs(peripheral.getNames()) do if peripheral.hasType(n,'directgpu') then local g=peripheral.wrap(n); print(n); for _,i in ipairs(g.listDisplays()) do print(i..' '..textutils.serialize(g.getDisplayInfo(i))) end end end
+ elseif cmd=='gpu-create' then local side,x,y,z,face=arg:match('^(%S+)%s+(%-?%d+)%s+(%-?%d+)%s+(%-?%d+)%s+(%a+)$'); if side then local g=peripheral.wrap(side); if g and peripheral.hasType(side,'directgpu') then local ok,i=pcall(g.createDisplayWithResolution,tonumber(x),tonumber(y),tonumber(z),face,8,5,2); if not ok or type(i)~='number' then ok,i=pcall(g.createDisplayAt,tonumber(x),tonumber(y),tonumber(z),face,8,5) end; print(ok and textutils.serialize(i) or tostring(i)); if ok and type(i)=='number' then print(textutils.serialize(g.getDisplayInfo(i))) end end end
+ elseif cmd=='gpu-bind' then local side,i,w,h=arg:match('^(%S+)%s+(%d+)%s+(%d+)%s+(%d+)$'); if side and tonumber(w)>0 and tonumber(h)>0 then db.gpuDisabled=false; db.gpu={side=side,id=tonumber(i),width=tonumber(w),height=tonumber(h)}; bind(); save(); print(gpuError or 'GPU bound') end
+ elseif cmd=='gpu-off' then db.gpuDisabled=true; db.gpu=nil; bind(); save()
+ elseif cmd=='gpu-status' then print(gpuError or 'GPU active'); if db.gpu then print(textutils.serialize(db.gpu)) end
+ elseif cmd=='gpu-retry' then bind(); print(gpuError or 'GPU active')
+ elseif cmd=='archives' then for i=math.max(1,#events-12),#events do local e=events[i]; print(e.name..' '..e.status) end
+ elseif cmd=='follow' then follow=not follow; print('Follow: '..tostring(follow))
+ elseif cmd=='menu' then print('01 Register | 02 Remove | 03 Targets | 04 Range | 05 GPU | 06 Archives | 07 Follow | 08 Diagnostics')
+ elseif cmd=='list' then for _,t in ipairs(db.targets) do local rr=runtime[t.name]; term.setTextColor(rr and rr.online and colors.lime or colors.gray); print((rr and rr.online and '[LIVE] ' or '[OFF]  ')..t.name); term.setTextColor(colors.white); if t.last then print(('  X %.0f Y %.0f Z %.0f'):format(t.last.x,t.last.y,t.last.z)) end end
+ elseif cmd=='origin' then local x,z=arg:match('^(%-?%d+)%s+(%-?%d+)$'); if x then db.origin.x=tonumber(x); db.origin.z=tonumber(z); save() end
+ elseif cmd=='dim' and arg:match('^[%w_:%-./]+$') then db.dimension=arg; save()
+ elseif cmd=='range' and tonumber(arg) and tonumber(arg)>=256000 and tonumber(arg)<=33554432 then db.range=tonumber(arg); save(); print('Range: '..db.range)
+ elseif cmd=='noop' then
+ elseif cmd=='range' then print('Allowed: 256000 - 33554432')
+ else print('Unknown command / use option 9') end
+ term.setTextColor(colors.lightGray); print(''); write('Q / ENTER - RETURN'); repeat local _,k=os.pullEvent('key') until k==keys.q or k==keys.enter; term.setTextColor(colors.white)
+ end
+end
+local function autosave() while true do sleep(10); save() end end
+parallel.waitForAny(poll,render,touch,admin,autosave)
+); if nick and #nick<=16 and #alias<=32 then arg=nick; local found=false; for _,t in ipairs(db.targets) do if t.name:lower()==arg:lower() then found=true end end; if not found then db.targets[#db.targets+1]={name=arg}; save(); print('Registered') end
  elseif cmd=='remove' then for i=#db.targets,1,-1 do if db.targets[i].name:lower()==arg:lower() then table.remove(db.targets,i) end end; selected=math.max(1,math.min(selected,#db.targets)); page=1; save()
  elseif cmd=='gpu-list' then for _,n in ipairs(peripheral.getNames()) do if peripheral.hasType(n,'directgpu') then local g=peripheral.wrap(n); print(n); for _,i in ipairs(g.listDisplays()) do print(i..' '..textutils.serialize(g.getDisplayInfo(i))) end end end
  elseif cmd=='gpu-create' then local side,x,y,z,face=arg:match('^(%S+)%s+(%-?%d+)%s+(%-?%d+)%s+(%-?%d+)%s+(%a+)$'); if side then local g=peripheral.wrap(side); if g and peripheral.hasType(side,'directgpu') then local ok,i=pcall(g.createDisplayWithResolution,tonumber(x),tonumber(y),tonumber(z),face,8,5,2); if not ok or type(i)~='number' then ok,i=pcall(g.createDisplayAt,tonumber(x),tonumber(y),tonumber(z),face,8,5) end; print(ok and textutils.serialize(i) or tostring(i)); if ok and type(i)=='number' then print(textutils.serialize(g.getDisplayInfo(i))) end end end
