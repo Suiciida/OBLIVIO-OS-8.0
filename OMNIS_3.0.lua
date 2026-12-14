@@ -1,4 +1,4 @@
--- OBLIVIO OMNIS 3.0.3 - CC:Tweaked Command Computer
+-- OBLIVIO OMNIS 3.0.4 - CC:Tweaked Command Computer
 local path='omnis.db'
 local db={targets={},range=256,origin=nil}
 if fs.exists(path) then local f=fs.open(path,'r'); local d=textutils.unserialize(f.readAll()); f.close(); if type(d)=='table' and type(d.targets)=='table' then db=d end end
@@ -26,19 +26,22 @@ local function bind()
  creating=true
  local ok,chosen,details=pcall(function()
   local function scan()
-   local ids=g.listDisplays()
-   if type(ids)~='table' then error('Invalid display list') end
-   for _,i in ipairs(ids) do
+   for _,i in ipairs(g.listDisplays()) do
     local d=g.getDisplayInfo(i)
-    if type(d)~='table' then error('Invalid display info '..tostring(i)) end
-    if tonumber(d.x)==-13336 and tonumber(d.y)==-42 and tonumber(d.z)==-13932 and d.facing=='south' and tonumber(d.width)==8 and tonumber(d.height)==5 then return i,d end
+    if type(d)=='table' and tonumber(d.x)==-13336 and tonumber(d.y)==-42 and tonumber(d.z)==-13932 and tonumber(d.width)==8 and tonumber(d.height)==5 then return i,d end
    end
-   return nil,nil
   end
   local i,d=scan()
   if d then return i,d end
-  local made,result=pcall(function() return g.createDisplayWithResolution(-13336,-42,-13932,'south',8,5,2) end)
-  if not made then error('Create display: '..tostring(result)) end
+  local made,result=pcall(g.createDisplayWithResolution,-13336,-42,-13932,'south',8,5,2)
+  sleep(1)
+  i,d=scan()
+  if d then return i,d end
+  if not made or type(result)~='number' then
+   local fallback,err=pcall(g.createDisplayAt,-13336,-42,-13932,'south',8,5)
+   if not fallback then error('Create: '..tostring(result)..' / fallback: '..tostring(err)) end
+   sleep(1)
+  end
   return scan()
  end)
  creating=false
@@ -74,7 +77,7 @@ local function flush()
  end
  gpu.updateDisplay(id)
 end
-bind()
+-- Initial binding deferred to render worker after peripherals settle.
 
 local trails,events={},db.events or {}; db.events=events; local follow=false; local tab='RADAR'; local selected=1; local page=1; local phase=0; local hits={}; local runtime={}
 local function query(name,key)
@@ -151,10 +154,10 @@ local function native()
  gpu.updateDisplay(id)
 end
 
-local function render() local retry=0; while true do if not gpu and db.gpu and os.clock()>=retry then retry=os.clock()+5; bind() end; phase=(phase+0.12)%(2*math.pi); if gpu then mon=virtual; local ok,e=pcall(function() native() end); if not ok then gpuError=tostring(e); gpu=nil; hits={}; print('DIRECTGPU ERROR: '..gpuError) end else physical.setBackgroundColor(colors.black); physical.clear(); physical.setCursorPos(1,1); physical.setTextColor(colors.red); physical.write('DIRECTGPU OFFLINE - see gpu-status'); hits={} end; sleep(0.25) end end
+local function render() sleep(3); local retry=0; while true do if not gpu and db.gpu and os.clock()>=retry then retry=os.clock()+5; bind() end; phase=(phase+0.12)%(2*math.pi); if gpu then mon=virtual; local ok,e=pcall(function() native() end); if not ok then gpuError=tostring(e); gpu=nil; hits={}; print('DIRECTGPU ERROR: '..gpuError) end else physical.setBackgroundColor(colors.black); physical.clear(); physical.setCursorPos(1,1); physical.setTextColor(colors.red); physical.write('DIRECTGPU OFFLINE - see gpu-status'); hits={} end; sleep(0.25) end end
 local function touch() while true do local _,side,x,y=os.pullEvent('monitor_touch'); if side==peripheral.getName(physical) then for _,b in ipairs(hits) do if y>=b.y and y<b.y+(b.hh or 1) and x>=b.x and x<b.x+b.n then b.fn(); break end end end end end
 local function admin()
- term.clear(); term.setCursorPos(1,1); term.setTextColor(colors.red); print('OBLIVIO // OMNIS 3.0.3'); term.setTextColor(colors.white); print('01 REGISTER | 02 REMOVE | 03 TARGETS'); print('04 RANGE | 05 GPU STATUS | 06 ARCHIVES'); print('07 FOLLOW | 08 DIAGNOSTICS | 09 MENU'); print('gpu-list | gpu-create SIDE X Y Z FACE | gpu-bind SIDE ID WIDTH HEIGHT | gpu-status | gpu-off'); print('add NAME | remove NAME | list | origin X Z | dim ID | range N')
+ term.clear(); term.setCursorPos(1,1); term.setTextColor(colors.red); print('OBLIVIO // OMNIS 3.0.4'); term.setTextColor(colors.white); print('01 REGISTER | 02 REMOVE | 03 TARGETS'); print('04 RANGE | 05 GPU STATUS | 06 ARCHIVES'); print('07 FOLLOW | 08 DIAGNOSTICS | 09 MENU'); print('gpu-list | gpu-create SIDE X Y Z FACE | gpu-bind SIDE ID WIDTH HEIGHT | gpu-status | gpu-off'); print('add NAME | remove NAME | list | origin X Z | dim ID | range N')
  while true do write('OMNIS> '); local line=read(); if line=='01' then write('Nickname: '); line='add '..read() elseif line=='02' then write('Nickname: '); line='remove '..read() elseif line=='03' then line='list' elseif line=='04' then write('Range: '); line='range '..read() elseif line=='05' then line='gpu-status' elseif line=='06' then line='archives' elseif line=='07' then line='follow' elseif line=='08' then line='gpu-list' elseif line=='09' then line='menu' end; local cmd,arg=line:match('^(%S+)%s*(.-)%s*$'); if cmd=='add' and arg:match('^[%w_]+$') and #arg<=16 then local found=false; for _,t in ipairs(db.targets) do if t.name:lower()==arg:lower() then found=true end end; if not found then db.targets[#db.targets+1]={name=arg}; save(); print('Registered') end
  elseif cmd=='remove' then for i=#db.targets,1,-1 do if db.targets[i].name:lower()==arg:lower() then table.remove(db.targets,i) end end; selected=math.max(1,math.min(selected,#db.targets)); page=1; save()
  elseif cmd=='gpu-list' then for _,n in ipairs(peripheral.getNames()) do if peripheral.hasType(n,'directgpu') then local g=peripheral.wrap(n); print(n); for _,i in ipairs(g.listDisplays()) do print(i..' '..textutils.serialize(g.getDisplayInfo(i))) end end end
