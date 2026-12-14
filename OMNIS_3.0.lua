@@ -17,12 +17,22 @@ local palette={[colors.black]={8,9,12},[colors.white]={232,235,239},[colors.red]
 local function rgb(c) return table.unpack(palette[c] or palette[colors.white]) end
 local function bind()
  gpu=nil; mon=physical
- if not db.gpu then return end
+ if not db.gpu then gpuError='Not bound'; return end
  local c=db.gpu; local g=peripheral.wrap(c.side)
  if not g then gpuError='GPU missing'; return end
- local ok,i=pcall(g.getDisplayInfo,c.id)
- if not ok or not i then gpuError='Display missing'; return end
- gpu,id,info=g,c.id,i; gpuError=nil
+ local ok,ids=pcall(function() return g.listDisplays() end)
+ if not ok or type(ids)~='table' then gpuError='listDisplays: '..tostring(ids); return end
+ local chosen,details
+ for _,idx in pairs(ids) do
+  local success,i=pcall(function() return g.getDisplayInfo(idx) end)
+  if success and type(i)=='table' then
+   if i.x==-13336 and i.y==-42 and i.z==-13932 and i.facing=='south' then chosen,details=idx,i; break end
+   if tonumber(idx)==tonumber(c.id) or tonumber(i.id)==tonumber(c.id) then chosen,details=idx,i end
+  end
+ end
+ if not details then gpuError='No matching display in listDisplays'; return end
+ c.id=chosen; c.width=details.pixelWidth or c.width; c.height=details.pixelHeight or c.height
+ gpu,id,info=g,chosen,details; gpuError=nil; save()
 end
 local virtual={}
 function virtual.getSize() return physical.getSize() end
@@ -127,7 +137,7 @@ local function native()
  gpu.updateDisplay(id)
 end
 
-local function render() while true do phase=(phase+0.12)%(2*math.pi); if gpu then mon=virtual; local ok,e=pcall(function() native() end); if not ok then gpuError=tostring(e); gpu=nil; hits={}; print('DIRECTGPU ERROR: '..gpuError) end else physical.setBackgroundColor(colors.black); physical.clear(); physical.setCursorPos(1,1); physical.setTextColor(colors.red); physical.write('DIRECTGPU OFFLINE - see gpu-status'); hits={} end; sleep(0.25) end end
+local function render() local retry=0; while true do if not gpu and db.gpu and os.clock()>=retry then retry=os.clock()+5; bind() end; phase=(phase+0.12)%(2*math.pi); if gpu then mon=virtual; local ok,e=pcall(function() native() end); if not ok then gpuError=tostring(e); gpu=nil; hits={}; print('DIRECTGPU ERROR: '..gpuError) end else physical.setBackgroundColor(colors.black); physical.clear(); physical.setCursorPos(1,1); physical.setTextColor(colors.red); physical.write('DIRECTGPU OFFLINE - see gpu-status'); hits={} end; sleep(0.25) end end
 local function touch() while true do local _,side,x,y=os.pullEvent('monitor_touch'); if side==peripheral.getName(physical) then for _,b in ipairs(hits) do if y>=b.y and y<b.y+(b.hh or 1) and x>=b.x and x<b.x+b.n then b.fn(); break end end end end end
 local function admin()
  term.clear(); term.setCursorPos(1,1); term.setTextColor(colors.red); print('OBLIVIO // OMNIS 3.0'); term.setTextColor(colors.white); print('01 REGISTER | 02 REMOVE | 03 TARGETS'); print('04 RANGE | 05 GPU STATUS | 06 ARCHIVES'); print('07 FOLLOW | 08 DIAGNOSTICS | 09 MENU'); print('gpu-list | gpu-create SIDE X Y Z FACE | gpu-bind SIDE ID WIDTH HEIGHT | gpu-status | gpu-off'); print('add NAME | remove NAME | list | origin X Z | dim ID | range N')
