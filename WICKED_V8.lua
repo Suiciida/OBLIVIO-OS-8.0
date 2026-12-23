@@ -153,9 +153,10 @@ local function line(y,t,fg,bg)
 end
 local function header(title)
  term.setBackgroundColor(colors.black); term.clear()
- line(1," WICKED / OBLIVIO     V8.1",colors.white,colors.red)
+ line(1," WICKED / OBLIVIO     V8.2",colors.white,colors.red)
  local count=0; for _ in pairs(state.registry) do count=count+1 end
- line(2," AURA: "..(state.active and "ON" or "OFF").." | REGISTROS: "..count,colors.lightGray)
+ local connected=0; for _ in pairs(online) do connected=connected+1 end
+ line(2," AURA:"..(state.active and "ON" or "OFF").." | ONLINE:"..connected.." | REG:"..count,colors.lightGray)
  line(3," "..title,colors.red)
 end
 local function choose(title,items)
@@ -168,13 +169,15 @@ local function choose(title,items)
    line(4+i-first,(i==pos and " > " or "   ")..items[i],i==pos and colors.white or colors.lightGray,i==pos and colors.gray or colors.black)
   end
   line(h-1," "..pos.."/"..#items,colors.gray)
-  line(h," W/S SETAS | ENTER | ESC",colors.white,colors.red)
+  line(h," W/S SETAS | ENTER | Q VOLTAR",colors.white,colors.red)
+  local timer=os.startTimer(2)
   local e,a,b,c=os.pullEvent()
+  os.cancelTimer(timer)
   if e=="key" then
    if a==keys.w or a==keys.up then pos=math.max(1,pos-1)
    elseif a==keys.s or a==keys.down then pos=math.min(#items,pos+1)
    elseif a==keys.enter or a==keys.numPadEnter then return pos
-   elseif a==keys.escape or a==keys.backspace then return nil end
+   elseif a==keys.q or a==keys.escape or a==keys.backspace then return nil end
   elseif e=="mouse_scroll" then pos=math.max(1,math.min(#items,pos+a))
   elseif e=="mouse_click" and a==1 and c>=4 and c<4+capacity and first+c-4<=#items then return first+c-4 end
  end
