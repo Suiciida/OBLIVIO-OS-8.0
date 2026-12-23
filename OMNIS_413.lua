@@ -346,7 +346,17 @@ end
 local function bindArmor(uuid,pieces)
  local bound,failed=0,0
  local tag='omnis_binding_'..uuid:gsub('-','')
- local stand='@e[type=minecraft:armor_stand,tag='..tag..',distance=..2,limit=1,sort=nearest]'
+ -- Stage vertically away from the wearer while keeping the stand in the same chunk.
+ local stand='@e[type=minecraft:armor_stand,tag='..tag..',distance=..80,limit=1,sort=nearest]'
+ local equipSounds={
+  aristocrat='block.wool.place',
+  diaspora='item.armor.equip_chain',
+  insomnia='item.armor.equip_leather',
+  marshdart='item.armor.equip_chain',
+  scorpion='item.armor.equip_elytra',
+  sentress='item.armor.equip_chain',
+  tyrant='item.armor.equip_netherite'
+ }
  local function cleanStand()
   memberExec(uuid,'item replace entity '..stand..' weapon.mainhand with minecraft:air')
   -- Only remove an empty stand so a staged copy cannot drop on the ground.
@@ -354,7 +364,7 @@ local function bindArmor(uuid,pieces)
    ' unless data entity @s HandItems[0].id unless data entity @s HandItems[1].id run kill @s')
  end
  cleanStand()
- local ready=memberExec(uuid,'summon minecraft:armor_stand ~ ~ ~ {Tags:["'..tag..
+ local ready=memberExec(uuid,'summon minecraft:armor_stand ~ ~64 ~ {Tags:["'..tag..
   '"],Invisible:1b,Invulnerable:1b,Marker:1b,NoGravity:1b,Silent:1b}',true)
  local item='HandItems[0]'
  local enchant='{id:"minecraft:binding_curse",lvl:1s}'
@@ -387,7 +397,11 @@ local function bindArmor(uuid,pieces)
      '.tag{oblivio_symbiosis:1b,Unbreakable:1b,display:{Name:'..name..'},Enchantments:[{id:"minecraft:binding_curse"}]} run item replace entity @s '..
      slot[3]..' from entity '..stand..' weapon.mainhand',true)
    end
-   if ok then bound=bound+1 else failed=failed+1 end
+   if ok then
+    bound=bound+1
+    local sound=equipSounds[id:match('^zoe:([a-z]+)_') or ''] or 'item.armor.equip_generic'
+    memberExec(uuid,'stopsound @a[distance=..16] player minecraft:'..sound)
+   else failed=failed+1 end
   end
  end
  if ready then cleanStand() end
