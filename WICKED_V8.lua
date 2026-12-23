@@ -80,7 +80,11 @@ local function refresh()
     local h=table.concat(hex)
     local target=h:sub(1,8)..'-'..h:sub(9,12)..'-'..h:sub(13,16)..'-'..h:sub(17,20)..'-'..h:sub(21)
     local display=line:match('^%s*(.-)%s+has the following entity data:') or target
-    display=display:gsub('§.','')
+    display=display:gsub("§[0-9a-fA-Fk-oK-OrRxX]","")
+    display=display:gsub("&[0-9a-fA-Fk-oK-OrRxX]","")
+    display=display:gsub(":[%w_%-]+:","")
+    display=display:gsub("%s+"," "):match("^%s*(.-)%s*$")
+    if display=="" then display=target end
     local r=state.registry[key]
     if not r then r={name=target,immune=false}; state.registry[key]=r; changed=true end
     if r.name~=target or r.display~=display then
@@ -181,7 +185,7 @@ local function line(y,t,fg,bg)
 end
 local function header(title)
  term.setBackgroundColor(colors.black); term.clear()
- line(1," WICKED / OBLIVIO     V8.6",colors.white,colors.red)
+ line(1," WICKED / OBLIVIO     V8.7",colors.white,colors.red)
  local count=0; for _ in pairs(state.registry) do count=count+1 end
  local connected=0; for _ in pairs(online) do connected=connected+1 end
  line(2," AURA:"..(state.active and "ON" or "OFF").." | ONLINE:"..connected.." | REG:"..count,colors.lightGray)
