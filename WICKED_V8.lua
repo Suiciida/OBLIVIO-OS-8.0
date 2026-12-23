@@ -49,7 +49,15 @@ local online={}
 local function save() local f=fs.open(file,'w'); f.write(textutils.serialize(state)); f.close() end
 local function cmd(s) local ok,out,n=commands.exec(s); return ok,out or {},n end
 local function exists(s) return cmd('execute if entity '..s) end
-local function score(n,o) local ok,out=cmd('scoreboard players get '..n..' '..o); if ok then return tonumber((out[1] or ''):match('(-?%d+)%s*$')) or 0 end return 0 end
+local function score(n,o)
+ local ok,out=cmd('scoreboard players get '..n..' '..o)
+ if not ok then return 0 end
+ local str=table.concat(out,' ')
+ -- O texto do Minecraft termina frequentemente em [objective], nao no numero.
+ local value=str:match('has%s+(-?%d+)') or str:match('tem%s+(-?%d+)')
+ if not value then value=str:match('(-?%d+)%s*%[') end
+ return tonumber(value) or 0
+end
 local function json(t) return textutils.serializeJSON(t) end
 local function say(n,t,c) cmd('tellraw '..n..' '..json({text=t,color=c or 'red'})) end
 local function valid(n) return n and #n<=16 and n:match('^[%w_]+$') end
@@ -65,6 +73,9 @@ local function refresh()
 end
 local function immune(n) local r=state.registry[online[n] or '']; return r and r.immune end
 local function inhibited(n)
+ -- Minecraft 1.20.1: a lista ActiveEffects usa entradas com Id.
+ -- A verificacao por NBT evita confundir texto com outros efeitos.
+ if cmd('execute if data entity '..n..' ActiveEffects[{Id:"synthmod:inibicao"}]') then return true end
  local ok,out=cmd('data get entity '..n..' ActiveEffects')
  return ok and table.concat(out,' '):find('synthmod:inibicao',1,true)~=nil
 end
@@ -101,14 +112,19 @@ local function aura()
  if active~=state.active then stopSurge(); state.active=active; state.hit={}; state.inhibited={}; victims={}; phase=0; save() end
  if not active or mode==0 then stopSurge(); victims={}; laugh=nil; return end
  if state.surge and now()>=state.surge.untilTime then stopSurge() end
- for n,k in pairs(online) do if not state.inhibited[k] and inhibited(n) then state.inhibited[k]=true; if state.surge and state.surge.key==k then stopSurge() end; save() end end
+ for n,k in pairs(online) do if not state.inhibited[k] and inhibited(n) then
+   state.inhibited[k]=true
+   victims[n]=nil
+   if state.surge and state.surge.key==k then stopSurge() end
+   save()
+  end end
  if mode==3 then laugh=laugh or now(); if now()-laugh>=30 then cmd('scoreboard players set #mode wk_mode 2'); mode=2; laugh=nil end else laugh=nil end
  phase=(phase+1)%60; local quiet=phase>=50 and phase<55
  local eligible='tag=!wicked,tag=!wicked_immune,gamemode=!creative,gamemode=!spectator,name=!OBLV23'
  for n,key in pairs(online) do
   local v=victims[n]; local zone=nil
   for i,r in ipairs({5,10,15,20}) do if cmd('execute at OBLV23 if entity @a[name='..n..','..eligible..',distance=..'..r..']') then zone=i; break end end
-  if zone and not immune(n) and n~="KORPS23" then
+  if zone and not immune(n) and n~="KORPS23" and not state.inhibited[key] then
    v=v or {exp=0,away=0,audio=now()+8,hallu=now()+20,pulse=now()+5}; victims[n]=v; v.away=0
    v.exp=math.min(1,v.exp+({1/75,1/100,1/150,1/180})[zone]*(mode==3 and 1.25 or 1))
    local t=v.exp; local level=t>=1 and 4 or t>=0.6 and 3 or t>=0.3 and 2 or t>=0.12 and 1 or 0
