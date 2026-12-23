@@ -80,7 +80,7 @@ local function selectMember(locked)
  local labels={}
  for j,n in ipairs(res.names) do
   local name=cleanName(n,j)
-  local status=n.status=='PARALYZED' and ' [P]' or n.status=='SYMBIOSIS' and ' [S]' or n.status=='RELEASE PENDING' and ' [Q]' or ''
+  local status=n.status=='INCAPACITATED' and ' [D]' or n.status=='PARALYZED' and ' [P]' or n.status=='SYMBIOSIS' and ' [S]' or n.status=='RELEASE PENDING' and ' [Q]' or ''
   local w=term.getSize()
   labels[j]=name:sub(1,math.max(1,w-2-#status))..status
  end
@@ -115,16 +115,20 @@ end
 local function memberControl()
  local member,label=selectMember(false)
  if not member then return end
- local action
- if member.status=='PARALYZED' or member.status=='RELEASE PENDING' then
-  action=pick(label,{'SEND MESSAGE','SOLTAR','SIMBIOSE','DERRUBAR','BACK'})
- else
-  action=pick(label,{'SEND MESSAGE','PARALISIA','SIMBIOSE','DERRUBAR','BACK'})
+ local ops={'send'}
+ local labels={'SEND MESSAGE'}
+ local locked=member.status=='PARALYZED' or member.status=='RELEASE PENDING' or member.status=='INCAPACITATED'
+ if locked then
+  ops[2]='release'; labels[2]='SOLTAR'
+ elseif member.status=='AVAILABLE' then
+  ops[2]='paralyze'; labels[2]='PARALISIA'
+  ops[3]='symbiosis'; labels[3]='SIMBIOSE'
+  ops[4]='down'; labels[4]='DERRUBAR'
  end
- if action==1 then compose(member.id,label)
- elseif action==2 then operate(member,label,(member.status=='PARALYZED' or member.status=='RELEASE PENDING') and 'release' or 'paralyze')
- elseif action==3 then operate(member,label,'symbiosis')
- elseif action==4 then operate(member,label,'down') end
+ labels[#labels+1]='BACK'
+ local op=ops[pick(label,labels) or 0]
+ if op=='send' then compose(member.id,label)
+ elseif op then operate(member,label,op) end
 end
 local function releaseMember()
  local member,label=selectMember(true)
@@ -210,4 +214,3 @@ local function home()
  return choice
 end
 while true do local i=home(); if i==1 then memberControl() elseif i==2 then releaseMember() else break end end
-
