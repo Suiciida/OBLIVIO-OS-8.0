@@ -281,18 +281,28 @@ local function itemId(selector,path)
  local ok,out=commands.exec('data get entity '..selector..' '..path..'.id')
  if not ok then return nil end
  for _,ln in ipairs(out or {}) do
-  local id=ln:match('"([a-z0-9_.%-]+:[a-z0-9_./%-]+)"%s*$') or ln:match('([a-z0-9_.%-]+:[a-z0-9_./%-]+)%s*$')
+  local id=ln:match("[\"']([a-z0-9_.%-]+:[a-z0-9_./%-]+)[\"']%s*$") or ln:match('([a-z0-9_.%-]+:[a-z0-9_./%-]+)%s*$')
   if validItemId(id) and id~='minecraft:air' then return id end
  end
 end
 local zoeArmor={}
+local zoeBySlot={['armor.head']={},['armor.chest']={},['armor.legs']={},['armor.feet']={}}
 for _,set in ipairs({'aristocrat','diaspora','insomnia','marshdart','scorpion','sentress','tyrant'}) do
- for _,part in ipairs({'helmet','chestplate','leggings','boots'}) do
-  zoeArmor['zoe:'..set..'_'..part]=true
+ for slot,part in pairs({['armor.head']='helmet',['armor.chest']='chestplate',['armor.legs']='leggings',['armor.feet']='boots'}) do
+  local id='zoe:'..set..'_'..part
+  zoeArmor[id]=true
+  local ids=zoeBySlot[slot]
+  ids[#ids+1]=id
  end
 end
 for _,color in ipairs({'blue','flame','green','pink','red','sun'}) do
- zoeArmor['zoe:'..color..'light_helmet']=true
+ local id='zoe:'..color..'light_helmet'
+ zoeArmor[id]=true
+ local ids=zoeBySlot['armor.head']
+ ids[#ids+1]=id
+end
+local function equippedPath(slot,id)
+ return slot[2]:sub(1,-3)..',id:"'..id..'"}]'
 end
 local function technologyArmor(uuid)
  local pieces={}
@@ -304,15 +314,26 @@ local function technologyArmor(uuid)
    if item and (zoeArmor[item] or control.technology[item]==true or
       commands.exec('execute if data entity '..selector..' '..slot[2]..'.tag{oblivio_technology:1b}')) then
     pieces[slot[3]]=item
+   else
+    -- Match the registered item ID in the slot directly, without parsing chat feedback.
+    for _,id in ipairs(zoeBySlot[slot[3]]) do
+     if commands.exec('execute if data entity '..selector..' '..equippedPath(slot,id)) then
+      pieces[slot[3]]=id
+      break
+     end
+    end
    end
   end
  end
  return pieces
 end
-local function armorStillEquipped(original,current)
+local function armorStillEquipped(uuid,original)
  if type(original)~='table' or not next(original) then return false end
- for slot,id in pairs(original) do
-  if current[slot]~=id then return false end
+ for _,slot in ipairs(equipment) do
+  local id=slot[3] and original[slot[3]]
+  if id and (not validItemId(id) or not memberExec(uuid,'execute if data entity @s '..equippedPath(slot,id))) then
+   return false
+  end
  end
  return true
 end
@@ -334,7 +355,7 @@ local function bindArmor(uuid,pieces)
  for _,slot in ipairs(equipment) do
   local id=slot[3] and pieces[slot[3]]
   if validItemId(id) then
-   local itemPath=slot[2]:sub(1,-3)..',id:"'..id..'"}]'
+   local itemPath=equippedPath(slot,id)
    local copied=ready and memberExec(uuid,'execute if data entity @s '..itemPath..
     ' run item replace entity '..stand..' weapon.mainhand from entity @s '..slot[3],true)
    local ok=false
@@ -434,7 +455,7 @@ local function serviceControl()
   if uuidSelector(uuid) and type(s)=='table' and type(s.deadline)=='number' then
    if s.finished then
     if isOnline(uuid) then fusionFinish(uuid,s,false) end
-   elseif not isOnline(uuid,true) or not armorStillEquipped(s.armor,technologyArmor(uuid)) then fusionFinish(uuid,s,false)
+   elseif not isOnline(uuid,true) or not armorStillEquipped(uuid,s.armor) then fusionFinish(uuid,s,false)
    else
     local hp=numberData(uuid,'Health')
     -- Conservative reserve. Do not refresh bleeding or damage at low health.
