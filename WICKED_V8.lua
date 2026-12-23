@@ -64,6 +64,9 @@ local function valid(n)
  if type(n) ~= "string" then return false end
  return (#n<=16 and n:match("^[%w_]+$")~=nil) or (#n==36 and n:match("^[%x%-]+$")~=nil)
 end
+local function protected(n)
+ return cmd("execute as "..n.." if entity @s[name=OBLV23]") or cmd("execute as "..n.." if entity @s[name=KORPS23]")
+end
 local function refresh()
  local nextOnline,changed={},false
  local ok,out=cmd('execute as @a run data get entity @s UUID')
@@ -88,13 +91,16 @@ local function refresh()
     display=display:gsub("%?+","")
     display=display:gsub("[%z\1-\31]","")
     display=display:gsub("%s+"," "):match("^%s*(.-)%s*$")
-    if display=="" then display=target end
+    if display=="" or display==target then display="PERSONAGEM SEM NOME" end
     local r=state.registry[key]
     if not r then r={name=target,immune=false}; state.registry[key]=r; changed=true end
     if r.name~=target or r.display~=display then
      if state.jobs[r.name] and not state.jobs[target] then state.jobs[target]=state.jobs[r.name]; state.jobs[r.name]=nil end
      r.name=target; r.display=display; changed=true
     end
+    local admin=protected(target)
+    if r.protected~=admin then r.protected=admin; changed=true end
+    if admin then r.immune=true end
     nextOnline[target]=key
    end
   end
@@ -104,7 +110,7 @@ local function refresh()
 end
 local function immune(n)
  local r=state.registry[online[n] or '']
- if r then return r.immune end
+ if r then return r.immune or r.protected end
  for _,v in pairs(state.registry) do if v.name==n or v.display==n then if v.immune then return true end end end
  return false
 end
@@ -189,7 +195,7 @@ local function line(y,t,fg,bg)
 end
 local function header(title)
  term.setBackgroundColor(colors.black); term.clear()
- line(1," WICKED / OBLIVIO     V8.8",colors.white,colors.red)
+ line(1," WICKED / OBLIVIO     V8.9",colors.white,colors.red)
  local count=0; for _ in pairs(state.registry) do count=count+1 end
  local connected=0; for _ in pairs(online) do connected=connected+1 end
  line(2," AURA:"..(state.active and "ON" or "OFF").." | ONLINE:"..connected.." | REG:"..count,colors.lightGray)
@@ -227,7 +233,7 @@ local function confirm(s) return choose(s,{"CANCELAR","CONFIRMAR"})==2 end
 local function players(title,onlyJobs)
  local rows,seen={},{}
  for key,r in pairs(state.registry) do
-  if not onlyJobs or state.jobs[r.name] then rows[#rows+1]={key=key,r=r}; seen[r.name]=true end
+  if not r.protected and (not onlyJobs or state.jobs[r.name]) then rows[#rows+1]={key=key,r=r}; seen[r.name]=true end
  end
  if onlyJobs then for n in pairs(state.jobs) do if not seen[n] then rows[#rows+1]={r={name=n}} end end end
  table.sort(rows,function(a,b)
