@@ -60,7 +60,10 @@ local function score(n,o)
 end
 local function json(t) return textutils.serializeJSON(t) end
 local function say(n,t,c) cmd('tellraw '..n..' '..json({text=t,color=c or 'red'})) end
-local function valid(n) return n and ((#n<=16 and n:match('^[%w_]+
+local function valid(n)
+ if type(n) ~= "string" then return false end
+ return (#n<=16 and n:match("^[%w_]+$")~=nil) or (#n==36 and n:match("^[%x%-]+$")~=nil)
+end
 local function refresh()
  local nextOnline,changed={},false
  local ok,out=cmd('execute as @a run data get entity @s UUID')
@@ -178,7 +181,7 @@ local function line(y,t,fg,bg)
 end
 local function header(title)
  term.setBackgroundColor(colors.black); term.clear()
- line(1," WICKED / OBLIVIO     V8.4",colors.white,colors.red)
+ line(1," WICKED / OBLIVIO     V8.5",colors.white,colors.red)
  local count=0; for _ in pairs(state.registry) do count=count+1 end
  local connected=0; for _ in pairs(online) do connected=connected+1 end
  line(2," AURA:"..(state.active and "ON" or "OFF").." | ONLINE:"..connected.." | REG:"..count,colors.lightGray)
