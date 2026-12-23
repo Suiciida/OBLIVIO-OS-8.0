@@ -512,7 +512,7 @@ local function pocketServer()
  end
  local function nearby()
   local names={}
-  local ok,out=commands.exec('execute at '..cfg.owner..' as @a[distance=..32,name=!'..cfg.owner..',tag=oblivio_member] run data get entity @s UUID')
+  local ok,out=commands.exec('execute at '..cfg.owner..' as @a[distance=..32,name=!'..cfg.owner..'] run data get entity @s UUID')
   if not ok then return names end
   for _,line in ipairs(out or {}) do
    local a,b,c,d=line:match('%[I;%s*([%-%d]+),%s*([%-%d]+),%s*([%-%d]+),%s*([%-%d]+)%s*%]')
@@ -520,7 +520,12 @@ local function pocketServer()
     local hex=('%08x%08x%08x%08x'):format(tonumber(a)%4294967296,tonumber(b)%4294967296,tonumber(c)%4294967296,tonumber(d)%4294967296)
     local uuid=hex:sub(1,8)..'-'..hex:sub(9,12)..'-'..hex:sub(13,16)..'-'..hex:sub(17,20)..'-'..hex:sub(21)
     local label=line:match('^(.-) has the following entity data:') or line:match('^(.-) possui') or line:match('^(.-) tem') or uuid
-    names[#names+1]={id=uuid,label=label,status=controlStatus(uuid),selector='@a[nbt={UUID:[I;'..a..','..b..','..c..','..d..']},limit=1]'}
+    local selector=uuidSelector(uuid)
+    local status=controlStatus(uuid)
+    if status=='AVAILABLE' and not commands.exec('execute if entity '..uuidSelector(uuid,',tag=oblivio_member')) then
+     status='UNREGISTERED'
+    end
+    names[#names+1]={id=uuid,label=label,status=status,selector=selector}
    end
   end
   return names
@@ -544,7 +549,12 @@ local function pocketServer()
     end
     if r.op=='paralyze' or r.op=='symbiosis' or r.op=='down' then
      for _,n in ipairs(nearby()) do
-      if n.id==r.target then return executeControl(r.op,n) end
+      if n.id==r.target then
+       if not commands.exec('execute if entity '..uuidSelector(n.id,',tag=oblivio_member')) then
+        return failure('OBLIVIO MEMBER TAG REQUIRED')
+       end
+       return executeControl(r.op,n)
+      end
      end
      return failure('MEMBER OUT OF RANGE')
     end
