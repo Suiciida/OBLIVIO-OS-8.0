@@ -364,7 +364,7 @@ local function bindArmor(uuid,pieces)
    ' unless data entity @s HandItems[0].id unless data entity @s HandItems[1].id run kill @s')
  end
  cleanStand()
- local ready=memberExec(uuid,'summon minecraft:armor_stand ~ ~64 ~ {Tags:["'..tag..
+ local ready=memberExec(uuid,'summon minecraft:armor_stand ~ ~-64 ~ {Tags:["'..tag..
   '"],Invisible:1b,Invulnerable:1b,Marker:1b,NoGravity:1b,Silent:1b}',true)
  local item='HandItems[0]'
  local enchant='{id:"minecraft:binding_curse",lvl:1s}'
@@ -405,6 +405,9 @@ local function bindArmor(uuid,pieces)
   end
  end
  if ready then cleanStand() end
+ if bound>0 then
+  memberExec(uuid,'playsound mekanism:tile.machine.precision_sawmill player @a[distance=..16] ~ ~ ~ 2.5 0.55')
+ end
  return bound,failed
 end
 local function alert(uuid,title,subtitle,color,seconds)
