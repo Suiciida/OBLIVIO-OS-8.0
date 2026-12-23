@@ -276,10 +276,10 @@ local function validItemId(id)
  return type(id)=='string' and #id<=160 and id:match('^[a-z0-9_.%-]+:[a-z0-9_./%-]+$')~=nil
 end
 local equipment={
- {'HELMET','Inventory[{Slot:103b}]','armor.head','Capacete Oblivio'},
- {'CHESTPLATE','Inventory[{Slot:102b}]','armor.chest','Peitoral Oblivio'},
- {'LEGGINGS','Inventory[{Slot:101b}]','armor.legs','Calças Oblivio'},
- {'BOOTS','Inventory[{Slot:100b}]','armor.feet','Botas Oblivio'},
+ {'HELMET','Inventory[{Slot:103b}]','armor.head'},
+ {'CHESTPLATE','Inventory[{Slot:102b}]','armor.chest'},
+ {'LEGGINGS','Inventory[{Slot:101b}]','armor.legs'},
+ {'BOOTS','Inventory[{Slot:100b}]','armor.feet'},
  {'MAIN HAND','SelectedItem'},
  {'OFF HAND','Inventory[{Slot:-106b}]'}
 }
@@ -367,7 +367,7 @@ local function bindArmor(uuid,pieces)
    local ok=false
    if copied then
     local modify='data modify entity '..stand..' '..item..'.tag'
-    local name="'"..textutils.serializeJSON({text=slot[4],color='red',italic=true}).."'"
+    local name="'"..textutils.serializeJSON({text='Tecnologia Oblivio',color='red',italic=true}).."'"
     memberExec(uuid,'execute unless data entity '..stand..' '..item..'.tag run '..modify..' set value {}')
     memberExec(uuid,'execute unless data entity '..stand..' '..item..'.tag.display run '..modify..'.display set value {}')
     memberExec(uuid,modify..'.display.Name set value '..name)
