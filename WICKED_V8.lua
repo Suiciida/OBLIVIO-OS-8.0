@@ -61,8 +61,36 @@ end
 local function json(t) return textutils.serializeJSON(t) end
 local function say(n,t,c) cmd('tellraw '..n..' '..json({text=t,color=c or 'red'})) end
 local function valid(n) return n and #n<=16 and n:match('^[%w_]+$') end
-local function names(sel) local ok,out=cmd('list'); local result={}; if not ok then return result end; local str=table.concat(out,' '):match(':%s*(.*)$') or ''; for n in str:gmatch('[%w_]+') do if valid(n) then result[#result+1]=n end end; return result end
-local function uuid(n) local ok,out=cmd('data get entity '..n..' UUID'); return ok and table.concat(out,' '):match('%[I;[^%]]+%]') end
+local function names()
+ local result,seen={},{}
+ local ok,out=cmd('execute as @a run data get entity @s UUID')
+ if ok then
+  for _,line in ipairs(out) do
+   local n=line:match('^%s*([%w_]+)%s+')
+   if valid(n) and not seen[n] then seen[n]=true; result[#result+1]=n end
+  end
+ end
+ local good,lines=cmd('list')
+ if good then
+  for _,line in ipairs(lines) do
+   local tail=line:match(':%s*(.*)$')
+   if tail then for n in tail:gmatch('[%w_]+') do
+    if valid(n) and not seen[n] then seen[n]=true; result[#result+1]=n end
+   end end
+  end
+ end
+ return result
+end
+local function uuid(n)
+ local ok,out=cmd('data get entity '..n..' UUID')
+ if not ok then return nil end
+ local raw=table.concat(out,' '):match('%[I;%s*([^%]]+)%]')
+ if not raw then return nil end
+ local parts={}
+ for x in raw:gmatch('[-]?%d+') do parts[#parts+1]=x end
+ if #parts~=4 then return nil end
+ return '[I; '..table.concat(parts,', ')..']'
+end
 local function refresh()
  online={}; local changed=false
  for _,n in ipairs(names()) do
@@ -153,7 +181,7 @@ local function line(y,t,fg,bg)
 end
 local function header(title)
  term.setBackgroundColor(colors.black); term.clear()
- line(1," WICKED / OBLIVIO     V8.2",colors.white,colors.red)
+ line(1," WICKED / OBLIVIO     V8.3",colors.white,colors.red)
  local count=0; for _ in pairs(state.registry) do count=count+1 end
  local connected=0; for _ in pairs(online) do connected=connected+1 end
  line(2," AURA:"..(state.active and "ON" or "OFF").." | ONLINE:"..connected.." | REG:"..count,colors.lightGray)
