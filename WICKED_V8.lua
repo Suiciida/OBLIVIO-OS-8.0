@@ -142,17 +142,122 @@ end
 local function send(n,j,msg) local payload=json({text=msg,color=j.color or 'dark_red'}); local ok=false; if j.channel=='chat' or j.channel=='both' then ok=cmd('tellraw '..n..' '..payload) or ok end; if j.channel=='actionbar' or j.channel=='both' then ok=cmd('title '..n..' actionbar '..payload) or ok end; return ok end
 local function jobs() for n,j in pairs(state.jobs) do if not immune(n) and j.active and #j.texts>0 and now()>=(j.next or 0) and exists('@a[name='..n..']') then local i=j.index or 1; if send(n,j,j.texts[i]) then j.index=i%#j.texts+1; j.next=now()+math.random(j.min,j.max); save() else j.next=now()+30 end end end end
 local function worker() local nextScan=0; while true do if now()>=nextScan then refresh(); nextScan=now()+5 end; manual(); aura(); jobs(); sleep(1) end end
-local function ask(s) write(s..': '); return read() end
-local function ui() while true do term.clear(); term.setCursorPos(1,1); print('WICKED V8 // OBLIVIO'); print('1 Configurar interferencia\n2 Pausar/ativar jogador\n3 Enviar agora\n4 Listar\n5 Pausar todas\n6 Modo aura (0-3)\n7 Reiniciar surtos\n8 Remover jogador\n9 Registro de imunidade'); local k=read(); if k=='1' then local n=ask('Nick'); if valid(n) then local j={texts={},active=false,index=1}; local c=ask('Canal chat/actionbar/both'); j.channel=(c=='chat' or c=='both') and c or 'actionbar'; j.min=math.max(8,math.floor(tonumber(ask('Intervalo minimo')) or 30)); j.max=math.max(j.min,math.floor(tonumber(ask('Intervalo maximo')) or 90)); j.color=ask('Cor Minecraft (dark_red)'); if j.color=='' then j.color='dark_red' end; print('Digite textos; linha vazia termina'); while true do local t=read(); if t=='' then break end; j.texts[#j.texts+1]=t end; if #j.texts>0 then state.jobs[n]=j; save() end end
- elseif k=='2' or k=='3' or k=='8' then local n=ask('Nick'); local j=state.jobs[n]; if j then if k=='2' then j.active=not j.active; j.next=now()+j.min elseif k=='3' then send(n,j,ask('Mensagem')) else state.jobs[n]=nil end; save() end
- elseif k=='4' then for n,j in pairs(state.jobs) do print(n..' '..(j.active and 'ON' or 'OFF')..' '..#j.texts) end; read()
- elseif k=='5' then for _,j in pairs(state.jobs) do j.active=false end; save()
- elseif k=='6' then local m=tonumber(ask('Modo')); if m and m>=0 and m<=3 and m%1==0 then cmd('scoreboard players set #mode wk_mode '..m) end
- elseif k=='7' then stopSurge(); state.hit={}; state.inhibited={}; save()
- elseif k=='9' then
-  local rows={}; for key,r in pairs(state.registry) do rows[#rows+1]={key=key,r=r} end
-  table.sort(rows,function(a,b) local x,y=online[a.r.name]~=nil,online[b.r.name]~=nil; if x~=y then return x end; return a.r.name<b.r.name end)
-  for i,x in ipairs(rows) do print(i..' '..x.r.name..' '..(x.r.immune and 'IMUNE' or state.inhibited[x.key] and 'INIBIDO' or state.hit[x.key] and 'AFETADO' or 'ELEGIVEL')) end
-  local i=tonumber(ask('Numero para alternar imunidade (0 voltar)')); local x=rows[i or 0]; if x then x.r.immune=not x.r.immune; victims[x.r.name]=nil; if x.r.immune and state.surge and state.surge.key==x.key then stopSurge() end; save() end
- end end end
+
+-- OBLIVIO terminal interface
+local function line(y,t,fg,bg)
+ local w,h=term.getSize()
+ if y<1 or y>h then return end
+ term.setCursorPos(1,y); term.setBackgroundColor(bg or colors.black)
+ term.setTextColor(fg or colors.white)
+ term.write(t:sub(1,w)..string.rep(" ",math.max(0,w-#t)))
+end
+local function header(title)
+ term.setBackgroundColor(colors.black); term.clear()
+ line(1," WICKED / OBLIVIO     V8.1",colors.white,colors.red)
+ local count=0; for _ in pairs(state.registry) do count=count+1 end
+ line(2," AURA: "..(state.active and "ON" or "OFF").." | REGISTROS: "..count,colors.lightGray)
+ line(3," "..title,colors.red)
+end
+local function choose(title,items)
+ local pos=1
+ while true do
+  local w,h=term.getSize(); local capacity=math.max(1,h-6)
+  local first=math.max(1,pos-capacity+1)
+  header(title)
+  for i=first,math.min(#items,first+capacity-1) do
+   line(4+i-first,(i==pos and " > " or "   ")..items[i],i==pos and colors.white or colors.lightGray,i==pos and colors.gray or colors.black)
+  end
+  line(h-1," "..pos.."/"..#items,colors.gray)
+  line(h," W/S SETAS | ENTER | ESC",colors.white,colors.red)
+  local e,a,b,c=os.pullEvent()
+  if e=="key" then
+   if a==keys.w or a==keys.up then pos=math.max(1,pos-1)
+   elseif a==keys.s or a==keys.down then pos=math.min(#items,pos+1)
+   elseif a==keys.enter or a==keys.numPadEnter then return pos
+   elseif a==keys.escape or a==keys.backspace then return nil end
+  elseif e=="mouse_scroll" then pos=math.max(1,math.min(#items,pos+a))
+  elseif e=="mouse_click" and a==1 and c>=4 and c<4+capacity and first+c-4<=#items then return first+c-4 end
+ end
+end
+local function ask(s)
+ header("ENTRADA DE DADOS"); term.setCursorPos(2,5); term.setTextColor(colors.white); print(s)
+ write("> "); return read()
+end
+local function notice(s) header("INFORMACAO"); line(5," "..s,colors.white); choose(s,{"VOLTAR"}) end
+local function confirm(s) return choose(s,{"CANCELAR","CONFIRMAR"})==2 end
+local function players(title,onlyJobs)
+ local rows,seen={},{}
+ for key,r in pairs(state.registry) do
+  if not onlyJobs or state.jobs[r.name] then rows[#rows+1]={key=key,r=r}; seen[r.name]=true end
+ end
+ if onlyJobs then for n in pairs(state.jobs) do if not seen[n] then rows[#rows+1]={r={name=n}} end end end
+ table.sort(rows,function(a,b)
+  local x,y=online[a.r.name]~=nil,online[b.r.name]~=nil
+  if x~=y then return x end; return a.r.name<b.r.name
+ end)
+ local labels={}
+ for i,x in ipairs(rows) do
+  local n,k=x.r.name,x.key
+  local status=x.r.immune and "IMUNE" or k and state.inhibited[k] and "INIBIDO" or k and state.surge and state.surge.key==k and "SURTO" or k and state.hit[k] and "AFETADO" or "LIVRE"
+  if onlyJobs then status=state.jobs[n].active and "ATIVO" or "PAUSADO" end
+  labels[i]=(online[n] and "+ " or "- ")..n.." / "..status
+ end
+ if #labels==0 then notice("SEM REGISTROS"); return nil end
+ local i=choose(title,labels); return i and rows[i] or nil
+end
+local function configure(n)
+ local old=state.jobs[n]
+ local j={texts={},active=old and old.active or false,index=1}
+ local c=choose("CANAL",{"CHAT","ACTIONBAR","AMBOS"}); if not c then return end
+ j.channel=({"chat","actionbar","both"})[c]
+ j.min=math.max(8,math.floor(tonumber(ask("INTERVALO MINIMO (SEG)")) or 30))
+ j.max=math.max(j.min,math.floor(tonumber(ask("INTERVALO MAXIMO (SEG)")) or 90))
+ local palette={"dark_red","red","white","gray","dark_gray","gold","yellow","dark_purple","light_purple","aqua","green"}
+ local p=choose("COR DA MENSAGEM",palette); if not p then return end; j.color=palette[p]
+ while true do local t=ask("MENSAGEM "..(#j.texts+1).." (VAZIO FINALIZA)"); if t=="" then break end; j.texts[#j.texts+1]=t end
+ if #j.texts>0 and confirm("SALVAR INTERFERENCIA?") then j.next=now()+j.min; state.jobs[n]=j; save() end
+end
+local function interference()
+ while true do
+  local a=choose("INTERFERENCIA PSICOLOGICA",{"NOVA / EDITAR","GERENCIAR JOGADOR","PAUSAR TODAS","VOLTAR"})
+  if not a or a==4 then return end
+  if a==1 then
+   local b=choose("SELECIONAR DESTINO",{"REGISTRO DE JOGADORES","DIGITAR NICK"})
+   local n
+   if b==1 then local x=players("DESTINO",false); n=x and x.r.name elseif b==2 then n=ask("NICK") end
+   if valid(n) then configure(n) end
+  elseif a==2 then
+   local x=players("INTERFERENCIAS",true)
+   if x then local n=x.r.name; local j=state.jobs[n]
+    local b=choose(n, {j.active and "PAUSAR" or "ATIVAR","ENVIAR AGORA","EDITAR","EXCLUIR","VOLTAR"})
+    if b==1 then j.active=not j.active; j.next=now()+j.min; save()
+    elseif b==2 then if immune(n) or x.r.immune then notice("JOGADOR IMUNE") elseif not online[n] then notice("JOGADOR OFFLINE") else local t=ask("MENSAGEM"); if t~="" then send(n,j,t) end end
+    elseif b==3 then configure(n)
+    elseif b==4 and confirm("EXCLUIR INTERFERENCIA?") then state.jobs[n]=nil; save() end
+   end
+  elseif a==3 and confirm("PAUSAR TODAS?") then for _,j in pairs(state.jobs) do j.active=false end; save() end
+ end
+end
+local function ui()
+ while true do
+  local a=choose("CENTRAL DE OPERACOES",{"CONTROLE DA AURA","INTERFERENCIA PSICOLOGICA","REGISTRO DE VITIMAS","REGISTRO DE IMUNIDADE","REINICIAR SESSAO","ATUALIZAR REGISTRO"})
+  if a==1 then
+   local b=choose("CONTROLE DA AURA",{"ATIVAR TAG WICKED","DESATIVAR TAG WICKED","MODO 0 / DESLIGADO","MODO 1 / LEVE","MODO 2 / COMPLETO","MODO 3 / LAST LAUGH","VOLTAR"})
+   if b==1 then cmd("tag OBLV23 add wicked") elseif b==2 then cmd("tag OBLV23 remove wicked") elseif b and b>=3 and b<=6 then cmd("scoreboard players set #mode wk_mode "..(b-3)) end
+  elseif a==2 then interference()
+  elseif a==3 or a==4 then
+   local x=players(a==3 and "VITIMAS" or "IMUNIDADES",false)
+   if x then
+    local k,r=x.key,x.r
+    local b=choose(r.name,{r.immune and "REMOVER IMUNIDADE" or "CONCEDER IMUNIDADE","VOLTAR"})
+    if b==1 and confirm("ALTERAR IMUNIDADE?") then
+     r.immune=not r.immune; victims[r.name]=nil
+     if r.immune and state.surge and state.surge.key==k then stopSurge() end
+     save()
+    end
+   end
+  elseif a==5 and confirm("REINICIAR TODOS OS SURTOS?") then stopSurge(); state.hit={}; state.inhibited={}; victims={}; save()
+  elseif a==6 then refresh(); notice("REGISTRO ATUALIZADO") end
+ end
+end
 parallel.waitForAny(worker,ui)
