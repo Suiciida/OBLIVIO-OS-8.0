@@ -238,6 +238,7 @@ for _,key in ipairs({'locks','fusion','technology'}) do
  if type(control[key])~='table' then control[key]={} end
 end
 local PARALYSIS='synthmod:paralisia'
+local BLEEDING='legendary_monsters:bleeding'
 local SYMBIOSIS_HEALTH_RESERVE=4
 local SYMBIOSIS_LORE={
  'Isto é tecnologia Oblivio.',
@@ -381,8 +382,9 @@ local function bindArmor(uuid,pieces)
     memberExec(uuid,'execute unless data entity '..stand..' '..item..
      '.tag.Enchantments[{id:"minecraft:binding_curse"}] run '..modify..'.Enchantments append value '..enchant)
     memberExec(uuid,modify..'.oblivio_symbiosis set value 1b')
+    memberExec(uuid,modify..'.Unbreakable set value 1b')
     ok=memberExec(uuid,'execute if data entity @s '..itemPath..' if data entity '..stand..' '..item..
-     '.tag{oblivio_symbiosis:1b,display:{Name:'..name..'},Enchantments:[{id:"minecraft:binding_curse"}]} run item replace entity @s '..
+     '.tag{oblivio_symbiosis:1b,Unbreakable:1b,display:{Name:'..name..'},Enchantments:[{id:"minecraft:binding_curse"}]} run item replace entity @s '..
      slot[3]..' from entity '..stand..' weapon.mainhand',true)
    end
    if ok then bound=bound+1 else failed=failed+1 end
@@ -479,6 +481,8 @@ local function serviceControl()
     else
      if now>=(s.nextPulse or 0) then
       s.nextPulse=now+1000
+      -- A 20-tick pulse shows the effect without reaching its 30-tick damage interval.
+      memberExec(uuid,'effect give @s '..BLEEDING..' 1 0 false',true)
       if hp>=SYMBIOSIS_HEALTH_RESERVE+1 then memberExec(uuid,'damage @s 1 minecraft:magic',true) end
      end
      local remaining=math.max(0,math.ceil((s.deadline-os.epoch('utc'))/1000))
@@ -510,6 +514,7 @@ local function executeControl(op,member)
   if not hp or hp<=8 then return failure('HEALTH TOO LOW') end
   local started=os.epoch('utc')
   control.fusion[uuid]={label=member.label,deadline=started+15000,nextPulse=started+1000,armor=armor}; save()
+  memberExec(uuid,'effect give @s '..BLEEDING..' 1 0 false',true)
   memberExec(uuid,'damage @s 1 minecraft:magic',true)
   alert(uuid,'SIMBIOSE INICIADA','A tecnologia esta se fundindo a sua pele e ossos.','#B44D8C',5)
   return result('SYMBIOSIS / 15 SECONDS')
