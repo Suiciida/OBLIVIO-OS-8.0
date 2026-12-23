@@ -238,7 +238,12 @@ for _,key in ipairs({'locks','fusion','technology'}) do
  if type(control[key])~='table' then control[key]={} end
 end
 local PARALYSIS='synthmod:paralisia'
-local BLEEDING='legendary_monsters:bleeding'
+local SYMBIOSIS_HEALTH_RESERVE=4
+local SYMBIOSIS_LORE={
+ 'Isto é tecnologia Oblivio.',
+ 'Impossível destruir. Impossível remover.',
+ 'Você será eternamente leal à Oblivio e ao ZERO.'
+}
 local function uuidSelector(uuid,extra)
  if type(uuid)~='string' or not uuid:match('^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$') then return nil end
  local raw=uuid:gsub('-','')
@@ -365,6 +370,13 @@ local function bindArmor(uuid,pieces)
     memberExec(uuid,'execute unless data entity '..stand..' '..item..'.tag run '..modify..' set value {}')
     memberExec(uuid,'execute unless data entity '..stand..' '..item..'.tag.display run '..modify..'.display set value {}')
     memberExec(uuid,modify..'.display.Name set value '..name)
+    local lorePath=item..'.tag.display.Lore'
+    memberExec(uuid,'execute unless data entity '..stand..' '..lorePath..' run '..modify..'.display.Lore set value []')
+    for _,line in ipairs(SYMBIOSIS_LORE) do
+     local lore="'"..textutils.serializeJSON({text=line,color='red',italic=true}).."'"
+     memberExec(uuid,'execute unless data entity '..stand..' '..item..'.tag.display{Lore:['..lore..
+      ']} run '..modify..'.display.Lore append value '..lore)
+    end
     memberExec(uuid,'execute unless data entity '..stand..' '..item..'.tag.Enchantments run '..modify..'.Enchantments set value []')
     memberExec(uuid,'execute unless data entity '..stand..' '..item..
      '.tag.Enchantments[{id:"minecraft:binding_curse"}] run '..modify..'.Enchantments append value '..enchant)
@@ -426,7 +438,6 @@ end
 local function fusionFinish(uuid,state,completed)
  state.finished=true; state.completed=false
  if isOnline(uuid) then
-  memberExec(uuid,'effect clear @s '..BLEEDING)
   if completed then
    local bound,failed=bindArmor(uuid,state.armor)
    if bound>0 and failed==0 then
@@ -461,13 +472,15 @@ local function serviceControl()
    elseif not isOnline(uuid,true) or not armorStillEquipped(uuid,s.armor) then fusionFinish(uuid,s,false)
    else
     local hp=numberData(uuid,'Health')
-    -- Conservative reserve. Do not refresh bleeding or damage at low health.
-    if not hp or hp<=8 then
+    if not hp or hp<=0 then
      fusionFinish(uuid,s,false)
     elseif now>=s.deadline then
      fusionFinish(uuid,s,true)
     else
-     memberExec(uuid,'effect give @s '..BLEEDING..' 1 0 false',true)
+     if now>=(s.nextPulse or 0) then
+      s.nextPulse=now+1000
+      if hp>=SYMBIOSIS_HEALTH_RESERVE+1 then memberExec(uuid,'damage @s 1 minecraft:magic',true) end
+     end
      local remaining=math.max(0,math.ceil((s.deadline-os.epoch('utc'))/1000))
      actionBar(uuid,('VESPER / SIMBIOSE %02ds'):format(remaining),'light_purple')
     end
@@ -495,11 +508,9 @@ local function executeControl(op,member)
   if not next(armor) then return failure('NO OBLIVIO ARMOR EQUIPPED') end
   local hp=numberData(uuid,'Health')
   if not hp or hp<=8 then return failure('HEALTH TOO LOW') end
-  -- Short pulses instead of an unmonitored long bleeding effect.
-  control.fusion[uuid]={label=member.label,deadline=os.epoch('utc')+15000,armor=armor}; save()
-  if not memberExec(uuid,'effect give @s '..BLEEDING..' 1 0 false',true) then
-   control.fusion[uuid]=nil; save(); return failure('BLEEDING EFFECT FAILED')
-  end
+  local started=os.epoch('utc')
+  control.fusion[uuid]={label=member.label,deadline=started+15000,nextPulse=started+1000,armor=armor}; save()
+  memberExec(uuid,'damage @s 1 minecraft:magic',true)
   alert(uuid,'SIMBIOSE INICIADA','A tecnologia esta se fundindo a sua pele e ossos.','#B44D8C',5)
   return result('SYMBIOSIS / 15 SECONDS')
  elseif op=='down' then
