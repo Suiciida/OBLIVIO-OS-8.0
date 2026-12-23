@@ -234,7 +234,7 @@ end
 -- VESPER member-control state lives on OMNIS, never in the pocket.
 db.vesper=type(db.vesper)=='table' and db.vesper or {}
 local control=db.vesper
-for _,key in ipairs({'locks','fusion','technology','downAttempts'}) do
+for _,key in ipairs({'locks','fusion','technology'}) do
  if type(control[key])~='table' then control[key]={} end
 end
 local PARALYSIS='synthmod:paralisia'
@@ -502,14 +502,11 @@ local function executeControl(op,member)
  elseif op=='down' then
   if control.fusion[uuid] or control.locks[uuid] then return failure('MEMBER UNDER PROCEDURE') end
   if not isOnline(uuid,true) then return failure('SURVIVAL / ADVENTURE ONLY') end
-  local now=os.epoch('utc')
-  if now-(tonumber(control.downAttempts[uuid]) or 0)<60000 then return failure('DOWN COOLDOWN / 60S') end
   local hp,absorption=numberData(uuid,'Health'),numberData(uuid,'AbsorptionAmount')
   -- Caido restores a fallen player to one health while awaiting revival.
   if not hp or not absorption or hp<=1 then return failure('HEALTH TOO LOW / POSSIBLY DOWNED') end
   -- Magic bypasses armor. Allow for vanilla Protection and Resistance together.
   local damage=math.ceil((hp+math.max(0,absorption)+1)*25)
-  control.downAttempts[uuid]=now; save()
   if not memberExec(uuid,'execute unless entity @s[nbt={Health:1.0f}] run damage @s '..damage..' minecraft:magic',true) then
    return failure('IMPACT DAMAGE NOT APPLIED')
   end
