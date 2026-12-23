@@ -80,7 +80,7 @@ local function selectMember(locked)
  local labels={}
  for j,n in ipairs(res.names) do
   local name=cleanName(n,j)
-  local status=n.status=='INCAPACITATED' and ' [D]' or n.status=='PARALYZED' and ' [P]' or n.status=='SYMBIOSIS' and ' [S]' or n.status=='RELEASE PENDING' and ' [Q]' or ''
+  local status=n.status=='INCAPACITATED' and ' [D]' or n.status=='PARALYZED' and ' [P]' or n.status=='SYMBIOSIS' and ' [S]' or n.status=='RELEASE PENDING' and ' [Q]' or n.status=='UNREGISTERED' and ' [SEM TAG]' or ''
   local w=term.getSize()
   labels[j]=name:sub(1,math.max(1,w-2-#status))..status
  end
