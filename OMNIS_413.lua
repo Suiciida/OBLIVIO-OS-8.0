@@ -1,4 +1,4 @@
--- OBLIVIO OMNIS 4.1.3 - CC:Tweaked Command Computer
+-- OBLIVIO OMNIS 4.1.3 - CC:Tweaked Command Computer / VESPER integration
 local path='omnis.db'
 local db={targets={},range=256000,origin=nil}
 if fs.exists(path) then local f=fs.open(path,'r'); local d=textutils.unserialize(f.readAll()); f.close(); if type(d)=='table' and type(d.targets)=='table' then db=d end end
@@ -270,10 +270,10 @@ local function validItemId(id)
  return type(id)=='string' and #id<=160 and id:match('^[a-z0-9_.%-]+:[a-z0-9_./%-]+$')~=nil
 end
 local equipment={
- {'HELMET','Inventory[{Slot:103b}]'},
- {'CHESTPLATE','Inventory[{Slot:102b}]'},
- {'LEGGINGS','Inventory[{Slot:101b}]'},
- {'BOOTS','Inventory[{Slot:100b}]'},
+ {'HELMET','Inventory[{Slot:103b}]','armor.head'},
+ {'CHESTPLATE','Inventory[{Slot:102b}]','armor.chest'},
+ {'LEGGINGS','Inventory[{Slot:101b}]','armor.legs'},
+ {'BOOTS','Inventory[{Slot:100b}]','armor.feet'},
  {'MAIN HAND','SelectedItem'},
  {'OFF HAND','Inventory[{Slot:-106b}]'}
 }
@@ -285,18 +285,75 @@ local function itemId(selector,path)
   if validItemId(id) and id~='minecraft:air' then return id end
  end
 end
-local function hasTechnology(uuid)
+local zoeArmor={}
+for _,set in ipairs({'aristocrat','diaspora','insomnia','marshdart','scorpion','sentress','tyrant'}) do
+ for _,part in ipairs({'helmet','chestplate','leggings','boots'}) do
+  zoeArmor['zoe:'..set..'_'..part]=true
+ end
+end
+for _,color in ipairs({'blue','flame','green','pink','red','sun'}) do
+ zoeArmor['zoe:'..color..'light_helmet']=true
+end
+local function technologyArmor(uuid)
+ local pieces={}
  local selector=uuidSelector(uuid)
- if not selector then return false end
+ if not selector then return pieces end
  for _,slot in ipairs(equipment) do
-  local item=itemId(selector,slot[2])
-  if item then
-   if control.technology[item]==true then return true end
-   -- Optional exact custom NBT marker, not a substring of a display name.
-   if commands.exec('execute if data entity '..selector..' '..slot[2]..'.tag{oblivio_technology:1b}') then return true end
+  if slot[3] then
+   local item=itemId(selector,slot[2])
+   if item and (zoeArmor[item] or control.technology[item]==true or
+      commands.exec('execute if data entity '..selector..' '..slot[2]..'.tag{oblivio_technology:1b}')) then
+    pieces[slot[3]]=item
+   end
   end
  end
- return false
+ return pieces
+end
+local function armorStillEquipped(original,current)
+ if type(original)~='table' or not next(original) then return false end
+ for slot,id in pairs(original) do
+  if current[slot]~=id then return false end
+ end
+ return true
+end
+local function bindArmor(uuid,pieces)
+ local bound,failed=0,0
+ local tag='omnis_binding_'..uuid:gsub('-','')
+ local stand='@e[type=minecraft:armor_stand,tag='..tag..',distance=..2,limit=1,sort=nearest]'
+ local function cleanStand()
+  memberExec(uuid,'item replace entity '..stand..' weapon.mainhand with minecraft:air')
+  -- Only remove an empty stand so a staged copy cannot drop on the ground.
+  memberExec(uuid,'execute as '..stand..
+   ' unless data entity @s HandItems[0].id unless data entity @s HandItems[1].id run kill @s')
+ end
+ cleanStand()
+ local ready=memberExec(uuid,'summon minecraft:armor_stand ~ ~ ~ {Tags:["'..tag..
+  '"],Invisible:1b,Invulnerable:1b,Marker:1b,NoGravity:1b,Silent:1b}',true)
+ local item='HandItems[0]'
+ local enchant='{id:"minecraft:binding_curse",lvl:1s}'
+ for _,slot in ipairs(equipment) do
+  local id=slot[3] and pieces[slot[3]]
+  if validItemId(id) then
+   local itemPath=slot[2]:sub(1,-3)..',id:"'..id..'"}]'
+   local copied=ready and memberExec(uuid,'execute if data entity @s '..itemPath..
+    ' run item replace entity '..stand..' weapon.mainhand from entity @s '..slot[3],true)
+   local ok=false
+   if copied then
+    local modify='data modify entity '..stand..' '..item..'.tag'
+    memberExec(uuid,'execute unless data entity '..stand..' '..item..'.tag run '..modify..' set value {}')
+    memberExec(uuid,'execute unless data entity '..stand..' '..item..'.tag.Enchantments run '..modify..'.Enchantments set value []')
+    memberExec(uuid,'execute unless data entity '..stand..' '..item..
+     '.tag.Enchantments[{id:"minecraft:binding_curse"}] run '..modify..'.Enchantments append value '..enchant)
+    memberExec(uuid,modify..'.oblivio_symbiosis set value 1b')
+    ok=memberExec(uuid,'execute if data entity @s '..itemPath..' if data entity '..stand..' '..item..
+     '.tag{oblivio_symbiosis:1b,Enchantments:[{id:"minecraft:binding_curse"}]} run item replace entity @s '..
+     slot[3]..' from entity '..stand..' weapon.mainhand',true)
+   end
+   if ok then bound=bound+1 else failed=failed+1 end
+  end
+ end
+ if ready then cleanStand() end
+ return bound,failed
 end
 local function alert(uuid,title,subtitle,color,seconds)
  memberExec(uuid,'title @s times 5 '..(seconds*20)..' 5')
@@ -310,7 +367,10 @@ local function failure(err) return {ok=false,error=err} end
 local function result(msg) return {ok=true,message=msg} end
 local function controlStatus(uuid)
  local lock=control.locks[uuid]
- if lock then return lock.release and 'RELEASE PENDING' or 'PARALYZED' end
+ if lock then
+  if lock.release then return 'RELEASE PENDING' end
+  return lock.deadline and 'INCAPACITATED' or 'PARALYZED'
+ end
  if control.fusion[uuid] then
   return control.fusion[uuid].finished and 'CLEANUP PENDING' or 'SYMBIOSIS'
  end
@@ -340,10 +400,17 @@ local function releaseLock(uuid)
  return result('RELEASE QUEUED / OFFLINE')
 end
 local function fusionFinish(uuid,state,completed)
- state.finished=true; state.completed=completed==true
+ state.finished=true; state.completed=false
  if isOnline(uuid) then
   memberExec(uuid,'effect clear @s '..BLEEDING)
-  if state.completed then alert(uuid,'SIMBIOSE COMPLETA','Integracao biologica concluida.','#D28AFF',3)
+  if completed then
+   local bound,failed=bindArmor(uuid,state.armor)
+   if bound>0 and failed==0 then
+    alert(uuid,'SIMBIOSE COMPLETA','Ligamento aplicado a '..bound..' peca(s).','#D28AFF',3)
+   else
+    control.lastError=('SYMBIOSIS ARMOR / %d APPLIED / %d FAILED'):format(bound,failed)
+    actionBar(uuid,('VESPER / LIGAMENTO %d APLICADO, %d FALHOU'):format(bound,failed),'yellow')
+   end
   else actionBar(uuid,'VESPER / SIMBIOSE INTERROMPIDA','yellow') end
   control.fusion[uuid]=nil
  end
@@ -355,6 +422,8 @@ local function serviceControl()
   if uuidSelector(uuid) and type(l)=='table' then
    if l.release then
     if isOnline(uuid) then releaseLock(uuid) end
+   elseif l.deadline then
+    if now>=l.deadline then releaseLock(uuid) end
    elseif isOnline(uuid) then
     -- Infinite duration survives a central outage; this restores removal by milk or respawn.
     memberExec(uuid,'effect give @s '..PARALYSIS..' infinite 0 true')
@@ -364,21 +433,20 @@ local function serviceControl()
  for uuid,s in pairs(control.fusion) do
   if uuidSelector(uuid) and type(s)=='table' and type(s.deadline)=='number' then
    if s.finished then
-    if isOnline(uuid) then fusionFinish(uuid,s,s.completed) end
-   elseif now>=s.deadline then fusionFinish(uuid,s,true)
-   elseif not isOnline(uuid,true) then fusionFinish(uuid,s,false)
-   elseif not hasTechnology(uuid) then fusionFinish(uuid,s,false)
+    if isOnline(uuid) then fusionFinish(uuid,s,false) end
+   elseif not isOnline(uuid,true) or not armorStillEquipped(s.armor,technologyArmor(uuid)) then fusionFinish(uuid,s,false)
    else
     local hp=numberData(uuid,'Health')
     -- Conservative reserve. Do not refresh bleeding or damage at low health.
     if not hp or hp<=8 then
-     memberExec(uuid,'effect clear @s '..BLEEDING)
+     fusionFinish(uuid,s,false)
+    elseif now>=s.deadline then
+     fusionFinish(uuid,s,true)
     else
-     memberExec(uuid,'effect give @s '..BLEEDING..' 2 0 false',true)
-     memberExec(uuid,'damage @s 1 minecraft:generic',true)
+     memberExec(uuid,'effect give @s '..BLEEDING..' 1 0 false',true)
+     local remaining=math.max(0,math.ceil((s.deadline-os.epoch('utc'))/1000))
+     actionBar(uuid,('VESPER / SIMBIOSE %02ds'):format(remaining),'light_purple')
     end
-    local remaining=math.max(0,math.ceil((s.deadline-os.epoch('utc'))/1000))
-    actionBar(uuid,('VESPER / SIMBIOSE %02ds'):format(remaining),'light_purple')
    end
   end
  end
@@ -399,29 +467,33 @@ local function executeControl(op,member)
   if control.fusion[uuid] then return failure('SYMBIOSIS ALREADY ACTIVE') end
   if control.locks[uuid] then return failure('RELEASE MEMBER FIRST') end
   if not isOnline(uuid,true) then return failure('SURVIVAL / ADVENTURE ONLY') end
-  if not hasTechnology(uuid) then return failure('NO OBLIVIO TECHNOLOGY') end
+  local armor=technologyArmor(uuid)
+  if not next(armor) then return failure('NO OBLIVIO ARMOR EQUIPPED') end
   local hp=numberData(uuid,'Health')
   if not hp or hp<=8 then return failure('HEALTH TOO LOW') end
   -- Short pulses instead of an unmonitored long bleeding effect.
-  control.fusion[uuid]={label=member.label,deadline=os.epoch('utc')+15000}; save()
-  if not memberExec(uuid,'effect give @s '..BLEEDING..' 2 0 false',true) then
+  control.fusion[uuid]={label=member.label,deadline=os.epoch('utc')+15000,armor=armor}; save()
+  if not memberExec(uuid,'effect give @s '..BLEEDING..' 1 0 false',true) then
    control.fusion[uuid]=nil; save(); return failure('BLEEDING EFFECT FAILED')
   end
   alert(uuid,'SIMBIOSE INICIADA','A tecnologia esta se fundindo a sua pele e ossos.','#B44D8C',5)
   return result('SYMBIOSIS / 15 SECONDS')
  elseif op=='down' then
-  if not control.downEnabled then return failure('REVIVE MODE NOT ENABLED') end
   if control.fusion[uuid] or control.locks[uuid] then return failure('MEMBER UNDER PROCEDURE') end
   if not isOnline(uuid,true) then return failure('SURVIVAL / ADVENTURE ONLY') end
-  local hp,abs=numberData(uuid,'Health'),numberData(uuid,'AbsorptionAmount')
-  if not hp or not abs or hp<=2 then return failure('HEALTH TOO LOW / DOWNED') end
   local now=os.epoch('utc')
   if now-(tonumber(control.downAttempts[uuid]) or 0)<60000 then return failure('DOWN COOLDOWN / 60S') end
+  local hp,absorption=numberData(uuid,'Health'),numberData(uuid,'AbsorptionAmount')
+  -- Caido restores a fallen player to one health while awaiting revival.
+  if not hp or not absorption or hp<=1 then return failure('HEALTH TOO LOW / POSSIBLY DOWNED') end
+  -- Magic bypasses armor. Allow for vanilla Protection and Resistance together.
+  local damage=math.ceil((hp+math.max(0,absorption)+1)*25)
   control.downAttempts[uuid]=now; save()
-  -- One strike near the lethal threshold. No kill command, no repeated strikes or overkill.
-  local amount=math.ceil(hp+math.max(0,abs)+1)
-  if not memberExec(uuid,'damage @s '..amount..' minecraft:generic',true) then return failure('DAMAGE NOT APPLIED') end
-  return result('DAMAGE SENT / VERIFY DOWN')
+  if not memberExec(uuid,'execute unless entity @s[nbt={Health:1.0f}] run damage @s '..damage..' minecraft:magic',true) then
+   return failure('IMPACT DAMAGE NOT APPLIED')
+  end
+  if numberData(uuid,'Health')==1 then return result('IMPACT APPLIED / CHECK NATIVE DOWN') end
+  return result('IMPACT APPLIED / DOWN NOT CONFIRMED')
  end
  return failure('INVALID OPERATION')
 end
@@ -440,10 +512,9 @@ local function pocketServer()
  end
  local function nearby()
   local names={}
-  local ok,out=commands.exec('execute at '..cfg.owner..' as @a[distance=..32,name=!'..cfg.owner..'] run data get entity @s UUID')
+  local ok,out=commands.exec('execute at '..cfg.owner..' as @a[distance=..32,name=!'..cfg.owner..',tag=oblivio_member] run data get entity @s UUID')
   if not ok then return names end
   for _,line in ipairs(out or {}) do
-   local raw=line:match('%[I;%s*([%-%d]+),%s*([%-%d]+),%s*([%-%d]+),%s*([%-%d]+)%s*%]')
    local a,b,c,d=line:match('%[I;%s*([%-%d]+),%s*([%-%d]+),%s*([%-%d]+),%s*([%-%d]+)%s*%]')
    if a then
     local hex=('%08x%08x%08x%08x'):format(tonumber(a)%4294967296,tonumber(b)%4294967296,tonumber(c)%4294967296,tonumber(d)%4294967296)
@@ -513,7 +584,7 @@ local function admin()
  local function print(...) local a={}; for i=1,select('#',...) do a[i]=tostring(select(i,...)):upper() end; rawPrint(table.unpack(a)) end
  local menus={
  MAIN={{'Target management','TARGETS'},{'Radar configuration','RADAR'},{'Tactical deployment','DEPLOY'},{'GPU and diagnostics','GPU'},{'SIGNAL / COMMUNICATION','SIGNAL'},{'VESPER CONTROL','VESPER'}},
- VESPER={{'REGISTER EQUIPPED TECH','TECH_ADD'},{'REMOVE TECH ID','TECH_REMOVE'},{'REVIVE DAMAGE MODE','DOWN_MODE'},{'CONTROL STATUS','CONTROL_STATUS'}},
+ VESPER={{'REGISTER EQUIPPED TECH','TECH_ADD'},{'REMOVE TECH ID','TECH_REMOVE'},{'CONTROL STATUS','CONTROL_STATUS'}},
  SIGNAL={{'COMPOSE MESSAGE','SIGNAL_NEW'},{'REPEAT LAST MESSAGE','SIGNAL_REPEAT'}},
  DEPLOY={{'Teleport to player','TP'},{'Deploy 5 blocks behind','TP5'},{'Deploy 10 blocks behind','TP10'},{'Return to previous position','TPRETURN'},{'Toggle auto spectator','SPECTATOR'},{'Return timer','TIMER'}},
  TARGETS={{'Register nickname','ADD'},{'Remove nickname','REMOVE'},{'Live intelligence','list'},{'Select tracked player','SELECT'},{'Edit SMP alias','ALIAS'}},
@@ -660,27 +731,12 @@ local function admin()
     control.technology[ids[i]]=nil; save(); print('TECHNOLOGY REMOVED')
    elseif #ids==0 then print('NO REGISTERED TECH') end
    line='noop'
-  elseif line=='DOWN_MODE' then
-   if control.downEnabled then
-    if pick({'CANCEL','DISABLE REVIVE DAMAGE'})==2 then control.downEnabled=false; save() end
-   else
-    print('ENABLE ONLY AFTER TESTING REVIVE MOD.')
-    print('DAMAGE MAY KILL WITHOUT WORKING REVIVE.')
-    print('NO AUTOMATIC RETRY. NO KILL COMMAND.')
-    print('ENTER TO CONTINUE / Q TO CANCEL')
-    local _,key
-    repeat _,key=os.pullEvent('key') until key==keys.enter or key==keys.numPadEnter or key==keys.q
-    if key~=keys.q and pick({'CANCEL','REVIVE TESTED - ENABLE'})==2 then control.downEnabled=true; save() end
-   end
-   print('REVIVE DAMAGE: '..(control.downEnabled and 'ENABLED' or 'DISABLED'))
-   line='noop'
   elseif line=='CONTROL_STATUS' then
    local locks,fusions,tech=0,0,0
    for _ in pairs(control.locks) do locks=locks+1 end
    for _ in pairs(control.fusion) do fusions=fusions+1 end
    for _ in pairs(control.technology) do tech=tech+1 end
    print('PARALYSIS: '..locks); print('SYMBIOSIS: '..fusions); print('TECH IDS: '..tech)
-   print('REVIVE DAMAGE: '..(control.downEnabled and 'ENABLED' or 'DISABLED'))
    if control.lastError then print('LAST CONTROL ERROR: '..control.lastError) end
    line='noop'
   elseif line=='SIGNAL_NEW' or line=='SIGNAL_REPEAT' then signal(line=='SIGNAL_REPEAT'); line='noop'
@@ -739,4 +795,3 @@ local function admin()
 end
 local function autosave() while true do sleep(10); save() end end
 parallel.waitForAny(poll,render,touch,admin,autosave,deployTimer,signalWorker,pocketServer)
-
