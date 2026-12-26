@@ -7,6 +7,8 @@
 <label for="msg">Mensagem</label><input id="msg" maxlength="45" value="Eu vejo vocês.">
 <div class="row"><label>Cor <input type="color" id="color" value="#c275ff"></label><label><input type="checkbox" id="bold" checked>Negrito</label><label><input type="checkbox" id="italic">Itálico</label><label>Intervalo <input type="range" id="speed" min="1" max="12" value="2"><span id="ms"></span></label></div>
 <select id="mode" aria-label="Envio"><option>Automático • Command Computer</option><option>Manual • Somente chat</option><option>Frase inteira • Somente chat</option></select>
+<div id="audio"><br><label for="sound">Som na primeira letra</label>
+<select id="sound"><option value="1">Abertura do portal do End</option><option value="2">Teleporte do Enderman</option><option value="3">Rugido do Dragão do End</option><option value="4">Encaixe do Olho do End</option><option value="0">Sem som</option></select></div>
 <p id="help"></p><small id="step"></small><textarea id="out" rows="4" readonly aria-label="Comando"></textarea>
 <div class="row"><button id="back">Anterior</button><button id="copy">Copiar comando</button><button id="next">Próximo</button></div><p id="state" role="status"></p>
 <p>Use T para abrir o chat e cole com Ctrl + V. Requer permissão de operador. Prefira frases curtas para caber na tela. Para restaurar os tempos padrão após o efeito, use <code>/title @a reset</code>.</p></main>
@@ -17,8 +19,9 @@ function render(){
  const msg=$('msg').value.normalize('NFC'),letters=Array.from(msg),color=$('color').value,bold=$('bold').checked,italic=$('italic').checked,d=+$('speed').value,m=$('mode').selectedIndex
  const title=text=>'/title @a title '+JSON.stringify({text,color,bold,italic})
  const hex=letters.map(c=>c.charCodeAt(0).toString(16).padStart(4,'0')).join('')
- const seq=m===0?['/data modify storage oblivio:letreiro pedido set value "LET1:'+color.slice(1)+':'+d+':'+Number(bold)+Number(italic)+':'+hex+'"']:m===1?['/title @a times 0 300 10',...letters.map((_,j)=>title(letters.slice(0,j+1).join('')))]:[title(msg)]
- $('help').textContent=['Deixe Letreiro.lua rodando em um Command Computer carregado. Cole o comando uma vez e aguarde o fim antes de enviar outra mensagem.','Cole o primeiro comando para ajustar o tempo. Depois, copie e envie cada etapa em ordem. Você controla o ritmo pelo chat. O intervalo acima vale só para a prévia.','Mostra tudo de uma vez com as cores e o estilo escolhidos.'][m]
+ const seq=m===0?['/data modify storage oblivio:letreiro pedido set value "LET1:'+color.slice(1)+':'+d+':'+Number(bold)+Number(italic)+':'+hex+':S'+$('sound').value+'"']:m===1?['/title @a times 0 300 10',...letters.map((_,j)=>title(letters.slice(0,j+1).join('')))]:[title(msg)]
+ $('audio').hidden=m!==0
+ $('help').textContent=['O som toca apenas no jogo. Deixe a versão 2 do Letreiro rodando em um Command Computer carregado. Cole o comando uma vez e aguarde o fim antes de enviar outra mensagem.','Cole o primeiro comando para ajustar o tempo. Depois, copie e envie cada etapa em ordem. Você controla o ritmo pelo chat. O intervalo acima vale só para a prévia.','Mostra tudo de uma vez com as cores e o estilo escolhidos.'][m]
  $('ms').textContent=d*50+' ms'
  $('out').value=seq[n];$('step').textContent='COMANDO '+(n+1)+' / '+seq.length
  $('back').hidden=$('next').hidden=m!==1
