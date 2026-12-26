@@ -1,0 +1,39 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Letreiro • Minecraft Java</title>
+<style>
+*{box-sizing:border-box}body{background:#101018;color:#efedf8;font:16px system-ui;margin:0}main{max-width:740px;margin:auto;padding:5vh 20px}small{color:#bc9aff;letter-spacing:2px;font:bold 12px monospace}h1{margin:8px 0 20px;font-size:32px}section{background:radial-gradient(ellipse at bottom,#332244,transparent 75%),#080811;border:1px solid #40354e;border-radius:15px;padding:18px; text-align:center}#screen{min-height:120px;display:grid;place-items:center;font:32px monospace;text-shadow:3px 3px #000;overflow-wrap:anywhere;white-space:pre-wrap}label,p{font-size:14px;color:#c8c4d9}p{line-height:1.55}input,button,textarea,select{font:inherit;color:inherit;background:#201e2f;padding:12px;border:1px solid #46415e;border-radius:9px}input[type=color]{padding:2px;width:50px;height:36px}input,button,select{accent-color:#bf93ff;cursor:pointer}#msg,textarea,select{width:100%;margin-top:7px}#msg,textarea{cursor:text}textarea{font:14px/1.5 monospace;resize:vertical}button:hover{border-color:#c297ff}div.row{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin:18px 0}label{display:flex;align-items:center;gap:6px}#copy{background:#c899ff;color:#190d29;font-weight:bold;flex:1}button:disabled{opacity:.4}#state{color:#d1b3ff}
+</style>
+<main><small>MINECRAFT JAVA  /  1.20.1  ·  @a</small><h1>Letreiro para todos</h1>
+<section><div id="screen"></div><button id="play">▶ Reproduzir prévia</button></section><br>
+<label for="msg">Mensagem</label><input id="msg" maxlength="45" value="Eu vejo vocês.">
+<div class="row"><label>Cor <input type="color" id="color" value="#c275ff"></label><label><input type="checkbox" id="bold" checked>Negrito</label><label><input type="checkbox" id="italic">Itálico</label><label>Intervalo <input type="range" id="speed" min="1" max="12" value="2"><span id="ms"></span></label></div>
+<select id="mode" aria-label="Envio"><option>Automático • Command Computer</option><option>Manual • Somente chat</option><option>Frase inteira • Somente chat</option></select>
+<p id="help"></p><small id="step"></small><textarea id="out" rows="4" readonly aria-label="Comando"></textarea>
+<div class="row"><button id="back">Anterior</button><button id="copy">Copiar comando</button><button id="next">Próximo</button></div><p id="state" role="status"></p>
+<p>Use T para abrir o chat e cole com Ctrl + V. Requer permissão de operador. Prefira frases curtas para caber na tela. Para restaurar os tempos padrão após o efeito, use <code>/title @a reset</code>.</p></main>
+<script>
+const $=id=>document.getElementById(id)
+let n=0,timer
+function render(){
+ const msg=$('msg').value.normalize('NFC'),letters=Array.from(msg),color=$('color').value,bold=$('bold').checked,italic=$('italic').checked,d=+$('speed').value,m=$('mode').selectedIndex
+ const title=text=>'/title @a title '+JSON.stringify({text,color,bold,italic})
+ const hex=letters.map(c=>c.charCodeAt(0).toString(16).padStart(4,'0')).join('')
+ const seq=m===0?['/data modify storage oblivio:letreiro pedido set value "LET1:'+color.slice(1)+':'+d+':'+Number(bold)+Number(italic)+':'+hex+'"']:m===1?['/title @a times 0 300 10',...letters.map((_,j)=>title(letters.slice(0,j+1).join('')))]:[title(msg)]
+ $('help').textContent=['Deixe Letreiro.lua rodando em um Command Computer carregado. Cole o comando uma vez e aguarde o fim antes de enviar outra mensagem.','Cole o primeiro comando para ajustar o tempo. Depois, copie e envie cada etapa em ordem. Você controla o ritmo pelo chat. O intervalo acima vale só para a prévia.','Mostra tudo de uma vez com as cores e o estilo escolhidos.'][m]
+ $('ms').textContent=d*50+' ms'
+ $('out').value=seq[n];$('step').textContent='COMANDO '+(n+1)+' / '+seq.length
+ $('back').hidden=$('next').hidden=m!==1
+ $('back').disabled=!n;$('next').disabled=n===seq.length-1
+ const error=!msg.trim()?'Digite uma mensagem.':m===0&&letters.some(c=>c.length>1)?'Remova os emojis fora do plano Unicode básico.':seq.some(c=>c.length>256)?'Encurte a mensagem para caber no chat.':''
+ $('state').textContent=error;$('copy').disabled=!!error
+ clearInterval(timer)
+ const screen=$('screen')
+ Object.assign(screen.style,{color,fontWeight:bold?700:400,fontStyle:italic?'italic':'normal'})
+ screen.textContent=m===1?letters.slice(0,n).join(''):msg
+ return {letters,d}
+}
+document.querySelectorAll('input,select').forEach(el=>el.oninput=()=>{n=0;render()})
+$('back').onclick=()=>{n--;render()};$('next').onclick=()=>{n++;render()}
+$('play').onclick=()=>{const {letters,d}=render();let j=0;$('screen').textContent='';timer=setInterval(()=>{ $('screen').textContent=letters.slice(0,++j).join('');if(j>=letters.length)clearInterval(timer)},50*d)}
+$('copy').onclick=async()=>{let ok=false;try{await navigator.clipboard.writeText($('out').value);ok=true}catch{$('out').select();ok=document.execCommand('copy')}$('state').textContent=ok?'Copiado. Cole no chat do Minecraft.':'Selecione o comando e use Ctrl + C.'}
+render()
+</script></html>
