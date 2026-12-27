@@ -141,12 +141,35 @@ local function manual()
  end
 end
 local victims={}; local laugh=nil; local phase=0
+local pending=nil
+local surgeStages={
+ {id='synthmod:fadiga_severa',duration=4,label='FADIGA SEVERA'},
+ {id='synthmod:colapso_mental',duration=3,label='COLAPSO MENTAL'},
+ {id='synthmod:surto',duration=3,label='SURTO'}
+}
 local sounds={'minecraft:ambient.cave','minecraft:entity.warden.heartbeat','minecraft:block.stone.step','minecraft:entity.witch.ambient','malum:arcane_whispers','born_in_chaos_v1:clown_step','cataclysm:revenant_breath','sons_of_sins:the_curse_ambient','minecraft:entity.witch.celebrate'}
 local function effect(n,e,d,a) return cmd('effect give '..n..' '..e..' '..d..' '..a..' true') end
 local function stopSurge()
+ pending=nil
  if state.surge then
   local r=state.registry[state.surge.key]; if r and online[r.name] then cmd('effect clear '..r.name..' synthmod:surto') end
   state.surge=nil; state.cooldown=now()+30; save()
+ end
+end
+local function applySurgeStage(n,key,index)
+ local stage=surgeStages[index]
+ if not effect(n,stage.id,stage.duration,0) then
+  pending=nil
+  return
+ end
+ local deadline=now()+stage.duration
+ if index<#surgeStages then
+  pending={key=key,index=index,untilTime=deadline}
+ else
+  pending=nil
+  state.hit[key]=true
+  state.surge={key=key,untilTime=deadline}
+  save()
  end
 end
 local function aura()
@@ -163,6 +186,7 @@ local function aura()
  if mode==3 then laugh=laugh or now(); if now()-laugh>=30 then cmd('scoreboard players set #mode wk_mode 2'); mode=2; laugh=nil end else laugh=nil end
  phase=(phase+1)%60; local quiet=phase>=50 and phase<55
  local eligible='tag=!wicked,tag=!wicked_immune,gamemode=!creative,gamemode=!spectator,name=!OBLV23'
+ local pendingEligible=false
  for n,key in pairs(online) do
   local v=victims[n]; local zone=nil
   for i,r in ipairs({5,10,15,20}) do if cmd('execute at OBLV23 if entity @a[nbt={UUID:'..key..'},'..eligible..',distance=..'..r..']') then zone=i; break end end
@@ -172,14 +196,23 @@ local function aura()
    local t=v.exp; local level=t>=1 and 4 or t>=0.6 and 3 or t>=0.3 and 2 or t>=0.12 and 1 or 0
    if level>0 and zone<=3 and not quiet and now()>=v.audio then cmd('execute at '..n..' rotated ~ 0 run playsound '..sounds[math.random(#sounds)]..' master '..n..' ^ ^1 ^-2 0.45 0.8'); v.audio=now()+math.random(8,25) end
    if level>=2 and not quiet and now()>=v.hallu then cmd('execute at '..n..' rotated ~ 0 run particle minecraft:large_smoke ^1 ^1 ^2 0.12 0.3 0.12 0.005 3 force '..n); effect(n,'minecraft:darkness',3,0); v.hallu=now()+math.random(20,45) end
+   local canSurge=mode>=2 and zone<=2 and level>=4 and not state.hit[key]
+   if canSurge and pending and pending.key==key then
+    pendingEligible=true
+    if now()>=pending.untilTime then applySurgeStage(n,key,pending.index+1) end
+   end
    if level>=2 and now()>=v.pulse then
     effect(n,'synthmod:paranoia',4,math.min(1,level-2)); if mode>=2 and zone<=2 and level>=3 then effect(n,'minecraft:weakness',4,0); effect(n,'irons_spellbooks:blight',3,0) end
     if mode>=2 and zone==1 and level>=4 then local es={'minecraft:slowness','minecraft:nausea','malum:silenced'}; effect(n,es[math.random(3)],3,0) end
-    if mode>=2 and zone<=2 and level>=4 then if key and not state.hit[key] and not state.inhibited[key] and not state.surge and now()>=(state.cooldown or 0) and not inhibited(n) and effect(n,'synthmod:surto',3,0) then state.hit[key]=true; state.surge={key=key,untilTime=now()+3}; save() end end
+    if canSurge and not pending and not state.surge and now()>=(state.cooldown or 0) and not inhibited(n) then
+     applySurgeStage(n,key,1)
+     pendingEligible=pending~=nil
+    end
     v.pulse=now()+math.random(10,18)
    end
   elseif v then v.away=v.away+1; if v.away>=5 then v.exp=math.max(0,v.exp-1/60) end; if v.exp==0 then victims[n]=nil end end
  end
+ if pending and not pendingEligible then pending=nil end
 end
 local function send(n,j,msg) local payload=json({text=msg,color=j.color or 'dark_red'}); local ok=false; if j.channel=='chat' or j.channel=='both' then ok=cmd('tellraw '..n..' '..payload) or ok end; if j.channel=='actionbar' or j.channel=='both' then ok=cmd('title '..n..' actionbar '..payload) or ok end; return ok end
 local function jobs() for n,j in pairs(state.jobs) do if not immune(n) and j.active and #j.texts>0 and now()>=(j.next or 0) and exists(n) then local i=j.index or 1; if send(n,j,j.texts[i]) then j.index=i%#j.texts+1; j.next=now()+math.random(j.min,j.max); save() else j.next=now()+30 end end end end
@@ -244,6 +277,7 @@ local function players(title,onlyJobs)
  for i,x in ipairs(rows) do
   local n,k=x.r.name,x.key
   local status=x.r.immune and "IMUNE" or k and state.inhibited[k] and "INIBIDO" or k and state.surge and state.surge.key==k and "SURTO" or k and state.hit[k] and "AFETADO" or "LIVRE"
+  if status=="LIVRE" and pending and pending.key==k then status=surgeStages[pending.index].label end
   if onlyJobs then status=state.jobs[n].active and "ATIVO" or "PAUSADO" end
   labels[i]=(online[n] and "+ " or "- ")..(x.r.display or n).." / "..status
  end
