@@ -640,7 +640,7 @@ local function pocketServer()
     local function send(cmd) return commands.exec(prefix..cmd) end
     last=os.epoch('utc')
     if r.kind=='panel' or r.kind=='chat' then
-     ok,out=send('vesper_hud_message '..textutils.serializeJSON({text=r.msg,duration=duration}))
+     ok,out=send('vesper_hud_message '..textutils.serializeJSON({text=r.msg,duration=duration,sender=cfg.owner}))
     elseif r.kind=='title' then
      ok,out=send('title @s times 10 '..(duration*20)..' 10')
      if ok then ok,out=send('title @s subtitle '..textutils.serializeJSON({text=r.sub,color='white'})) end
