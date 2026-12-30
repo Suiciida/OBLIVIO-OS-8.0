@@ -88,20 +88,27 @@ local function selectMember(locked)
  if i then return res.names[i],cleanName(res.names[i],i) end
 end
 local function compose(target,label)
- local k=pick('DISPLAY',{'CHAT','TITLE','ACTION BAR'}); if not k then return end
+ local k=pick('DISPLAY',{'OBLIVIO PANEL','TITLE','ACTION BAR'}); if not k then return end
  header('MESSAGE / '..label); local msg=ask('TEXT:'); if msg=='' then return end
+ if k==1 then
+  local d=pick('DURATION',{'5 SEC','10 SEC','15 SEC'}); if not d then return end
+  if pick('SEND TO '..label,{'CANCEL','CONFIRM SEND'})~=2 then return end
+  header('TRANSMITTING')
+  local reply=rpc({op='send',target=target,kind='panel',msg=msg,sub='',color='#FFFFFF',duration=({5,10,15})[d]})
+  return notice(reply.ok and 'PANEL SENT' or (reply.error or 'FAILED'),reply.ok)
+ end
  local sub=k==2 and ask('SUBTITLE:') or ''
  local c=pick('COLOR',{'WHITE','RED','GOLD','YELLOW','GREEN','AQUA','BLUE','PURPLE','GRAY','CUSTOM RGB'}); if not c then return end
  local color=({'#FFFFFF','#FF5555','#FFAA00','#FFFF55','#55FF55','#55FFFF','#5555FF','#FF55FF','#AAAAAA'})[c]
  if not color then header('CUSTOM RGB'); color=ask('#RRGGBB:'); if not color:match('^#%x%x%x%x%x%x$') then return notice('INVALID COLOR') end end
  local st=pick('STYLE',{'NORMAL','BOLD','ITALIC','BOLD + ITALIC','UNDERLINE'}); if not st then return end
  local f=pick('FONT',{'DEFAULT','UNIFORM','GALACTIC'}); if not f then return end
- local d=5
- if k~=1 then local j=pick('DURATION',{'3 SEC','5 SEC','10 SEC','30 SEC'}); if not j then return end; d=({3,5,10,30})[j] end
+ local j=pick('DURATION',{'3 SEC','5 SEC','10 SEC','30 SEC'}); if not j then return end
+ local d=({3,5,10,30})[j]
  local sound=pick('SOUND',{'SILENT','PING'}); if not sound then return end
  if pick('SEND TO '..label,{'CANCEL','CONFIRM SEND'})~=2 then return end
  header('TRANSMITTING')
- local reply=rpc({op='send',target=target,kind=({'chat','title','actionbar'})[k],msg=msg,sub=sub,color=color,bold=st==2 or st==4,italic=st==3 or st==4,underlined=st==5,font=({'default','uniform','alt'})[f],duration=d,sound=sound==2})
+ local reply=rpc({op='send',target=target,kind=k==2 and 'title' or 'actionbar',msg=msg,sub=sub,color=color,bold=st==2 or st==4,italic=st==3 or st==4,underlined=st==5,font=({'default','uniform','alt'})[f],duration=d,sound=sound==2})
  notice(reply.ok and 'MESSAGE SENT' or (reply.error or 'FAILED'),reply.ok)
 end
 local function operate(member,label,op)
