@@ -564,24 +564,36 @@ local function pocketServer()
   end
   if not opened then sleep(5) end
  end
- local function nearby()
-  local names={}
-  local ok,out=commands.exec('execute at '..cfg.owner..' as @a[distance=..32,name=!'..cfg.owner..'] run data get entity @s UUID')
-  if not ok then return names end
-  for _,line in ipairs(out or {}) do
-   local a,b,c,d=line:match('%[I;%s*([%-%d]+),%s*([%-%d]+),%s*([%-%d]+),%s*([%-%d]+)%s*%]')
-   if a then
-    local hex=('%08x%08x%08x%08x'):format(tonumber(a)%4294967296,tonumber(b)%4294967296,tonumber(c)%4294967296,tonumber(d)%4294967296)
-    local uuid=hex:sub(1,8)..'-'..hex:sub(9,12)..'-'..hex:sub(13,16)..'-'..hex:sub(17,20)..'-'..hex:sub(21)
-    local label=line:match('^(.-) has the following entity data:') or line:match('^(.-) possui') or line:match('^(.-) tem') or uuid
-    local selector=uuidSelector(uuid)
-    local status=controlStatus(uuid)
-    if status=='AVAILABLE' and not commands.exec('execute if entity '..uuidSelector(uuid,',tag=oblivio_member')) then
-     status='UNREGISTERED'
+ local function discoverPlayers()
+  local names,seen={},{}
+  local function collect(command,worldwide)
+   local ok,out=commands.exec(command)
+   if not ok then return end
+   for _,line in ipairs(out or {}) do
+    local a,b,c,d=line:match('%[I;%s*([%-%d]+),%s*([%-%d]+),%s*([%-%d]+),%s*([%-%d]+)%s*%]')
+    if a then
+     local hex=('%08x%08x%08x%08x'):format(tonumber(a)%4294967296,tonumber(b)%4294967296,tonumber(c)%4294967296,tonumber(d)%4294967296)
+     local uuid=hex:sub(1,8)..'-'..hex:sub(9,12)..'-'..hex:sub(13,16)..'-'..hex:sub(17,20)..'-'..hex:sub(21)
+     if not seen[uuid] then
+      seen[uuid]=true
+      local label=line:match('^(.-) has the following entity data:') or line:match('^(.-) possui') or line:match('^(.-) tem') or uuid
+      local selector=uuidSelector(uuid)
+      local status=controlStatus(uuid)
+      if not worldwide and status=='AVAILABLE' and not commands.exec('execute if entity '..uuidSelector(uuid,',tag=oblivio_member')) then
+       status='UNREGISTERED'
+      end
+      names[#names+1]={id=uuid,label=label,status=status,selector=selector,worldwide=worldwide}
+     end
     end
-    names[#names+1]={id=uuid,label=label,status=status,selector=selector}
    end
   end
+  collect('execute as @a[tag=oblivio,tag=oblivio_member] run data get entity @s UUID',true)
+  collect('execute at '..cfg.owner..' as @a[distance=..32,name=!'..cfg.owner..'] run data get entity @s UUID',false)
+  table.sort(names,function(a,b)
+   if a.worldwide~=b.worldwide then return a.worldwide end
+   if a.label~=b.label then return a.label:lower()<b.label:lower() end
+   return a.id<b.id
+  end)
   return names
  end
  local last=0
@@ -595,14 +607,14 @@ local function pocketServer()
   local id,r=rednet.receive('omnis.signal.v1',0.25)
   if id==cfg.id and type(r)=='table' and r.token==cfg.token and type(r.seq)=='number' then
    local function handle()
-    if r.op=='near' then return {ok=true,names=nearby()} end
+    if r.op=='near' then return {ok=true,names=discoverPlayers()} end
     if r.op=='locks' then return {ok=true,names=listLocks()} end
     if r.op=='release' then
      if not uuidSelector(r.target) then return failure('INVALID TARGET') end
      return releaseLock(r.target)
     end
     if r.op=='paralyze' or r.op=='symbiosis' or r.op=='down' then
-     for _,n in ipairs(nearby()) do
+     for _,n in ipairs(discoverPlayers()) do
       if n.id==r.target then
        if not commands.exec('execute if entity '..uuidSelector(n.id,',tag=oblivio_member')) then
         return failure('OBLIVIO MEMBER TAG REQUIRED')
@@ -610,12 +622,12 @@ local function pocketServer()
        return executeControl(r.op,n)
       end
      end
-     return failure('MEMBER OUT OF RANGE')
+     return failure('PLAYER OFFLINE OR OUT OF RANGE')
     end
     if r.op~='send' then return {ok=false,error='INVALID REQUEST'} end
     if os.epoch('utc')-last<1500 then return {ok=false,error='WAIT BEFORE SENDING'} end
-    local allowed; for _,n in ipairs(nearby()) do if n.id==r.target then allowed=n.selector; break end end
-    if not allowed then return {ok=false,error='MEMBER OUT OF RANGE'} end
+    local allowed; for _,n in ipairs(discoverPlayers()) do if n.id==r.target then allowed=n.selector; break end end
+    if not allowed then return {ok=false,error='PLAYER OFFLINE OR OUT OF RANGE'} end
     if type(r.msg)~='string' or #r.msg<1 or #r.msg>240 or type(r.sub)~='string' or #r.sub>120 then return {ok=false,error='INVALID TEXT'} end
     if type(r.color)~='string' or not r.color:match('^#%x%x%x%x%x%x$') then return {ok=false,error='INVALID COLOR'} end
     if r.kind~='chat' and r.kind~='panel' and r.kind~='title' and r.kind~='actionbar' then return {ok=false,error='INVALID TYPE'} end
