@@ -618,7 +618,7 @@ local function pocketServer()
     if not allowed then return {ok=false,error='MEMBER OUT OF RANGE'} end
     if type(r.msg)~='string' or #r.msg<1 or #r.msg>240 or type(r.sub)~='string' or #r.sub>120 then return {ok=false,error='INVALID TEXT'} end
     if type(r.color)~='string' or not r.color:match('^#%x%x%x%x%x%x$') then return {ok=false,error='INVALID COLOR'} end
-    if r.kind~='chat' and r.kind~='title' and r.kind~='actionbar' then return {ok=false,error='INVALID TYPE'} end
+    if r.kind~='chat' and r.kind~='panel' and r.kind~='title' and r.kind~='actionbar' then return {ok=false,error='INVALID TYPE'} end
     local font=({default='minecraft:default',uniform='minecraft:uniform',alt='minecraft:alt'})[r.font] or 'minecraft:default'
     local duration=math.max(3,math.min(30,math.floor(tonumber(r.duration) or 5)))
     local payload=textutils.serializeJSON({text=r.msg,color=r.color,font=font,bold=r.bold==true,italic=r.italic==true,underlined=r.underlined==true})
@@ -626,7 +626,8 @@ local function pocketServer()
     local prefix='execute as '..n..' at @s run '
     local function send(cmd) return commands.exec(prefix..cmd) end
     last=os.epoch('utc')
-    if r.kind=='chat' then ok,out=send('tellraw @s '..payload)
+    if r.kind=='panel' or r.kind=='chat' then
+     ok,out=send('vesper_hud_message '..textutils.serializeJSON({text=r.msg,duration=duration}))
     elseif r.kind=='title' then
      ok,out=send('title @s times 10 '..(duration*20)..' 10')
      if ok then ok,out=send('title @s subtitle '..textutils.serializeJSON({text=r.sub,color='white'})) end
