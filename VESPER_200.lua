@@ -73,18 +73,18 @@ local function cleanName(n,j)
  return name~='' and name:upper() or 'MEMBER '..j
 end
 local function selectMember(locked)
- header(locked and 'ACTIVE PARALYSIS' or 'SCANNING 32 BLOCKS')
+ header(locked and 'ACTIVE PARALYSIS' or 'SCANNING PLAYERS')
  local res=rpc({op=locked and 'locks' or 'near'})
  if not res.ok or type(res.names)~='table' then notice(res.error or 'UPDATE OMNIS'); return end
- if #res.names==0 then notice(locked and 'NO LOCKED MEMBERS' or 'NO MEMBERS NEARBY'); return end
+ if #res.names==0 then notice(locked and 'NO LOCKED MEMBERS' or 'NO PLAYERS FOUND'); return end
  local labels={}
  for j,n in ipairs(res.names) do
   local name=cleanName(n,j)
-  local status=n.status=='INCAPACITATED' and ' [D]' or n.status=='PARALYZED' and ' [P]' or n.status=='SYMBIOSIS' and ' [S]' or n.status=='RELEASE PENDING' and ' [Q]' or n.status=='UNREGISTERED' and ' [SEM TAG]' or ''
+  local status=n.status=='INCAPACITATED' and ' [D]' or n.status=='PARALYZED' and ' [P]' or n.status=='SYMBIOSIS' and ' [S]' or n.status=='RELEASE PENDING' and ' [Q]' or n.status=='UNREGISTERED' and ' [SEM TAG]' or n.worldwide and ' [GLOBAL]' or ''
   local w=term.getSize()
   labels[j]=name:sub(1,math.max(1,w-2-#status))..status
  end
- local i=pick(locked and 'LOCKED MEMBERS' or 'NEARBY MEMBERS',labels)
+ local i=pick(locked and 'LOCKED MEMBERS' or 'PLAYERS',labels)
  if i then return res.names[i],cleanName(res.names[i],i) end
 end
 local function compose(target,label)
