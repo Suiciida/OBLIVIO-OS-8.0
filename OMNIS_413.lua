@@ -579,7 +579,7 @@ local function pocketServer()
       local label=line:match('^(.-) has the following entity data:') or line:match('^(.-) possui') or line:match('^(.-) tem') or uuid
       local selector=uuidSelector(uuid)
       local status=controlStatus(uuid)
-      if not worldwide and status=='AVAILABLE' and not commands.exec('execute if entity '..uuidSelector(uuid,',tag=oblivio_member')) then
+      if status=='AVAILABLE' and not commands.exec('execute if entity '..uuidSelector(uuid,',tag=oblivio_member')) then
        status='UNREGISTERED'
       end
       names[#names+1]={id=uuid,label=label,status=status,selector=selector,worldwide=worldwide}
@@ -587,7 +587,8 @@ local function pocketServer()
     end
    end
   end
-  collect('execute as @a[tag=oblivio,tag=oblivio_member] run data get entity @s UUID',true)
+  collect('execute as @a[tag=oblivio_member] run data get entity @s UUID',true)
+  collect('execute as @a[tag=oblivio,tag=!oblivio_member] run data get entity @s UUID',true)
   collect('execute at '..cfg.owner..' as @a[distance=..32,name=!'..cfg.owner..'] run data get entity @s UUID',false)
   table.sort(names,function(a,b)
    if a.worldwide~=b.worldwide then return a.worldwide end
