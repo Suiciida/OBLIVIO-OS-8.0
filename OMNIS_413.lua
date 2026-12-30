@@ -418,6 +418,9 @@ end
 local function actionBar(uuid,msg,color)
  memberExec(uuid,'title @s actionbar '..textutils.serializeJSON({text=msg,color=color,bold=true}))
 end
+local function procedureHud(uuid,mode,remaining)
+ return memberExec(uuid,'vesper_hud_status '..textutils.serializeJSON({mode=mode,remaining=remaining}))
+end
 local function failure(err) return {ok=false,error=err} end
 local function result(msg) return {ok=true,message=msg} end
 local function controlStatus(uuid)
@@ -449,7 +452,7 @@ local function releaseLock(uuid)
   -- An absent effect also causes /effect clear to report false; no reapply after release.
   memberExec(uuid,'effect clear @s '..PARALYSIS)
   control.locks[uuid]=nil; save()
-  actionBar(uuid,'VESPER / RESTRICAO LIBERADA','light_purple')
+  if not procedureHud(uuid,'release') then actionBar(uuid,'VESPER / RESTRICAO LIBERADA','light_purple') end
   return result('MEMBER RELEASED')
  end
  return result('RELEASE QUEUED / OFFLINE')
@@ -460,12 +463,18 @@ local function fusionFinish(uuid,state,completed)
   if completed then
    local bound,failed=bindArmor(uuid,state.armor)
    if bound>0 and failed==0 then
-    alert(uuid,'SIMBIOSE COMPLETA','Ligamento aplicado a '..bound..' peca(s).','#D28AFF',3)
+    if not procedureHud(uuid,'complete') then
+     alert(uuid,'SIMBIOSE COMPLETA','Ligamento aplicado a '..bound..' peca(s).','#D28AFF',3)
+    end
    else
     control.lastError=('SYMBIOSIS ARMOR / %d APPLIED / %d FAILED'):format(bound,failed)
-    actionBar(uuid,('VESPER / LIGAMENTO %d APLICADO, %d FALHOU'):format(bound,failed),'yellow')
+    if not procedureHud(uuid,'partial') then
+     actionBar(uuid,('VESPER / LIGAMENTO %d APLICADO, %d FALHOU'):format(bound,failed),'yellow')
+    end
    end
-  else actionBar(uuid,'VESPER / SIMBIOSE INTERROMPIDA','yellow') end
+  elseif not procedureHud(uuid,'interrupt') then
+   actionBar(uuid,'VESPER / SIMBIOSE INTERROMPIDA','yellow')
+  end
   control.fusion[uuid]=nil
  end
  save()
@@ -481,6 +490,7 @@ local function serviceControl()
    elseif isOnline(uuid) then
     -- Infinite duration survives a central outage; this restores removal by milk or respawn.
     memberExec(uuid,'effect give @s '..PARALYSIS..' infinite 0 true')
+    procedureHud(uuid,'lock')
    end
   end
  end
@@ -503,7 +513,9 @@ local function serviceControl()
       if hp>=SYMBIOSIS_HEALTH_RESERVE+1 then memberExec(uuid,'damage @s 1 minecraft:magic',true) end
      end
      local remaining=math.max(0,math.ceil((s.deadline-os.epoch('utc'))/1000))
-     actionBar(uuid,('VESPER / SIMBIOSE %02ds'):format(remaining),'light_purple')
+     if not procedureHud(uuid,'fusion',remaining) then
+      actionBar(uuid,('VESPER / SIMBIOSE %02ds'):format(remaining),'light_purple')
+     end
     end
    end
   end
@@ -519,7 +531,7 @@ local function executeControl(op,member)
   control.locks[uuid]={label=member.label}; save()
   local ok=memberExec(uuid,'effect give @s '..PARALYSIS..' infinite 0 true')
   if not ok then control.locks[uuid]=previous; save(); return failure('PARALYSIS EFFECT FAILED') end
-  actionBar(uuid,'VESPER / CONTROLE MOTOR SUSPENSO','dark_purple')
+  if not procedureHud(uuid,'lock') then actionBar(uuid,'VESPER / CONTROLE MOTOR SUSPENSO','dark_purple') end
   return result('PARALYSIS ACTIVE')
  elseif op=='symbiosis' then
   if control.fusion[uuid] then return failure('SYMBIOSIS ALREADY ACTIVE') end
@@ -533,7 +545,9 @@ local function executeControl(op,member)
   control.fusion[uuid]={label=member.label,deadline=started+15000,nextPulse=started+1000,armor=armor}; save()
   memberExec(uuid,'effect give @s '..BLEEDING..' 1 0 false',true)
   memberExec(uuid,'damage @s 1 minecraft:magic',true)
-  alert(uuid,'SIMBIOSE INICIADA','A tecnologia esta se fundindo a sua pele e ossos.','#B44D8C',5)
+  if not procedureHud(uuid,'fusion',15) then
+   alert(uuid,'SIMBIOSE INICIADA','A tecnologia esta se fundindo a sua pele e ossos.','#B44D8C',5)
+  end
   return result('SYMBIOSIS / 15 SECONDS')
  elseif op=='down' then
   if control.fusion[uuid] or control.locks[uuid] then return failure('MEMBER UNDER PROCEDURE') end
