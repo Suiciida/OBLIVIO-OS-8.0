@@ -161,7 +161,13 @@ function puppetRequest(server, member, request) {
     puppetLoad(server);
     const id = puppetId(member);
     const current = puppetSessions.get(id);
-    if (current && current.owner !== request.owner) return 'MEMBER_CONTROLLED_BY_ANOTHER_OPERATOR';
+    if (current && current.owner !== request.owner) {
+        const shared = (current.owner === 'OBLV09' && request.owner === 'KORPS23') ||
+            (current.owner === 'KORPS23' && request.owner === 'OBLV09');
+        if (!shared || (request.action !== 'step' && request.action !== 'stop')) {
+            return 'MEMBER_CONTROLLED_BY_ANOTHER_OPERATOR';
+        }
+    }
     if (request.action === 'stop') {
         if (!current) return 'NO_ACTIVE_SESSION';
         puppetEnd(server, current, member);
