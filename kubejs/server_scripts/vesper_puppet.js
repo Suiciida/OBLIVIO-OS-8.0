@@ -157,34 +157,37 @@ function puppetGuardTarget(member, owner) {
 }
 
 function puppetRequest(server, member, request) {
-    if (!request || typeof request.owner !== 'string' || !/^[A-Za-z0-9_]{1,16}$/.test(request.owner)) return false;
+    if (!request || typeof request.owner !== 'string' || !/^[A-Za-z0-9_]{1,16}$/.test(request.owner)) return 'INVALID_REQUEST';
     puppetLoad(server);
     const id = puppetId(member);
     const current = puppetSessions.get(id);
-    if (current && current.owner !== request.owner) return false;
+    if (current && current.owner !== request.owner) return 'MEMBER_CONTROLLED_BY_ANOTHER_OPERATOR';
     if (request.action === 'stop') {
-        if (!current) return false;
+        if (!current) return 'NO_ACTIVE_SESSION';
         puppetEnd(server, current, member);
         return true;
     }
-    if (!puppetEligible(member) || !member.getTags().contains('oblivio_member')) return false;
+    if (!member.getTags().contains('oblivio_member')) return 'OBLIVIO_MEMBER_TAG_REQUIRED';
+    if (!puppetEligible(member)) return 'MEMBER_MUST_BE_ALIVE_IN_SURVIVAL_OR_ADVENTURE';
     const owner = puppetPlayer(server, request.owner);
-    if (!puppetEligible(owner)) return false;
+    if (!owner || !owner.isAlive()) return 'CONFIGURED_OPERATOR_OFFLINE_OR_DEAD';
     if (request.action === 'step') {
-        if (!current || current.mode !== 'body' || !puppetBodyStep(server, member, request.direction)) return false;
+        if (!current || current.mode !== 'body') return 'BODY_CONTROL_NOT_ACTIVE';
+        if (!puppetBodyStep(server, member, request.direction)) return 'MOVEMENT_BLOCKED_OR_INVALID';
         current.anchor = puppetPosition(member);
         puppetStore(server);
         return true;
     }
-    if (current || (request.action !== 'body' && request.action !== 'toy' && request.action !== 'guard')) return false;
-    if (request.action === 'guard' && id === puppetId(owner)) return false;
+    if (current) return 'STOP_CURRENT_SESSION_FIRST';
+    if (request.action !== 'body' && request.action !== 'toy' && request.action !== 'guard') return 'INVALID_ACTION';
+    if (request.action === 'guard' && id === puppetId(owner)) return 'CHOOSE_ANOTHER_MEMBER_FOR_GUARD';
     const targets = [];
     if (request.action === 'toy') {
         for (const candidate of puppetPlayers(server)) {
             if (!puppetEligible(candidate) || puppetId(candidate) === id || puppetId(candidate) === puppetId(owner)) continue;
             if (request.victim === 'all' || request.victim === puppetId(candidate)) targets.push(puppetId(candidate));
         }
-        if (!targets.length) return false;
+        if (!targets.length) return 'NO_ELIGIBLE_TARGET';
     }
     puppetSessions.set(id, {id: id, member: puppetName(member), owner: request.owner, mode: request.action,
         targets: targets, origin: request.action === 'toy' ? puppetPosition(member) : null,
@@ -204,8 +207,15 @@ ServerEvents.customCommand('vesper_puppet', event => {
     const key = 'p' + puppetId(member).replace(/-/g, '');
     let request;
     try { request = JSON.parse(String(data.getString(key))); } catch (error) { return; }
-    if (!puppetRequest(server, member, request)) return;
-    data.remove(key);
+    let outcome;
+    try {
+        outcome = puppetRequest(server, member, request);
+    } catch (error) {
+        console.error('[VESPER PUPPET] Falha ao executar ' + request.action + ': ' + error);
+        outcome = 'SERVER_ERROR_CHECK_KUBEJS_LOG';
+    }
+    if (outcome === true) data.remove(key);
+    else data.putString(key, 'PUPPET_ERROR_' + outcome);
     storage.set(puppetInboxId, data);
 });
 
@@ -253,7 +263,7 @@ ServerEvents.tick(event => {
         }
         if (session.mode === 'body') {
             owner = puppetPlayer(server, session.owner);
-            if (!puppetEligible(owner)) {
+            if (!owner || !owner.isAlive()) {
                 puppetEnd(server, session, member);
                 continue;
             }
