@@ -273,13 +273,13 @@ function vesperProcedureShow(server, player, mode, remaining) {
     const record = {mode: mode, remaining: remaining, phase: phase, lease: active ? 60 : 40};
     vesperProcedureHud.set(id, record);
     const overlay = {
-        vesper_proc_bg: {type: 'rectangle', alignX: 'center', alignY: 'bottom', x: -88, y: -91, w: 176, h: 39, color: '#EE19101B', z: 1},
-        vesper_proc_cap: {type: 'rectangle', alignX: 'center', alignY: 'bottom', x: -84, y: -93, w: 168, h: 2, color: '#EE371C30', z: 1},
-        vesper_proc_accent: {type: 'rectangle', alignX: 'center', alignY: 'bottom', x: -88, y: -91, w: 2, h: 39, color: labels[2], z: 2},
-        vesper_proc_title: {type: 'text', alignX: 'center', alignY: 'bottom', x: -79, y: -84, text: labels[0], color: labels[2], z: 3},
-        vesper_proc_detail: {type: 'text', alignX: 'center', alignY: 'bottom', x: -79, y: -70, text: detail, color: '#E4CDD9', scale: 0.85, z: 3},
-        vesper_proc_track: {type: 'rectangle', alignX: 'center', alignY: 'bottom', x: -79, y: -57, w: 158, h: 2, color: '#513045', visible: fusion, z: 2},
-        vesper_proc_progress: {type: 'rectangle', alignX: 'center', alignY: 'bottom', x: -79, y: -57, w: progress, h: 2, color: '#CD5279', visible: fusion, z: 3}
+        vesper_proc_bg: {type: 'rectangle', alignX: 'left', alignY: 'top', x: '$screenW * 0.5 - 88', y: '$screenH - 91', w: 176, h: 39, color: '#EE19101B', z: 1},
+        vesper_proc_cap: {type: 'rectangle', alignX: 'left', alignY: 'top', x: '$screenW * 0.5 - 84', y: '$screenH - 93', w: 168, h: 2, color: '#EE371C30', z: 1},
+        vesper_proc_accent: {type: 'rectangle', alignX: 'left', alignY: 'top', x: '$screenW * 0.5 - 88', y: '$screenH - 91', w: 2, h: 39, color: labels[2], z: 2},
+        vesper_proc_title: {type: 'text', centered: false, alignX: 'left', alignY: 'top', x: '$screenW * 0.5 - 79', y: '$screenH - 84', text: labels[0], color: labels[2], z: 3},
+        vesper_proc_detail: {type: 'text', centered: false, alignX: 'left', alignY: 'top', x: '$screenW * 0.5 - 79', y: '$screenH - 70', text: detail, color: '#E4CDD9', scale: 0.85, z: 3},
+        vesper_proc_track: {type: 'rectangle', alignX: 'left', alignY: 'top', x: '$screenW * 0.5 - 79', y: '$screenH - 57', w: 158, h: 2, color: '#513045', visible: fusion, z: 2},
+        vesper_proc_progress: {type: 'rectangle', alignX: 'left', alignY: 'top', x: '$screenW * 0.5 - 79', y: '$screenH - 57', w: progress, h: 2, color: '#CD5279', visible: fusion, z: 3}
     };
     const fading = !active && current && (current.mode === 'lock' || current.mode === 'fusion');
     vesperProcedureEdges(overlay, fading ? current.mode : mode, fading ? current.phase : phase,
