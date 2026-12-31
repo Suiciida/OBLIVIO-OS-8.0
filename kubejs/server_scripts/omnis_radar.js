@@ -21,7 +21,7 @@ ServerEvents.tick(event => {
     if (payload === omnisRadarPrevious && omnisRadarTick % 200 !== 0) return;
     const storage = server.getCommandStorage();
     const data = storage.get(omnisRadarKey);
-    data.putString('snapshot', payload);
+    data.putString('snapshot', String(Date.now()) + '|' + payload);
     storage.set(omnisRadarKey, data);
     omnisRadarPrevious = payload;
 });
