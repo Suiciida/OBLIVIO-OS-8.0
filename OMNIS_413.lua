@@ -418,8 +418,22 @@ end
 local function actionBar(uuid,msg,color)
  memberExec(uuid,'title @s actionbar '..textutils.serializeJSON({text=msg,color=color,bold=true}))
 end
+local function painterHud(uuid,command,payload)
+ if not uuidSelector(uuid) then return false,{'INVALID HUD TARGET'} end
+ local key='p'..uuid:gsub('-','')
+ local storage='storage oblivio:vesper_hud '..key
+ local json=textutils.serializeJSON(payload)
+ local literal="'"..json:gsub("\\","\\\\"):gsub("'","\\'").."'"
+ if commands.exec('data modify '..storage..' set value '..literal) then
+  memberExec(uuid,'kubejs custom_command vesper_hud')
+  -- The KubeJS handler consumes this entry only after issuing the Painter update.
+  if commands.exec('execute unless data '..storage) then return true,{} end
+ end
+ commands.exec('data remove '..storage)
+ return memberExec(uuid,command..' '..json)
+end
 local function procedureHud(uuid,mode,remaining)
- return memberExec(uuid,'vesper_hud_status '..textutils.serializeJSON({mode=mode,remaining=remaining}))
+ return painterHud(uuid,'vesper_hud_status',{mode=mode,remaining=remaining})
 end
 local function failure(err) return {ok=false,error=err} end
 local function result(msg) return {ok=true,message=msg} end
@@ -654,7 +668,7 @@ local function pocketServer()
     local function send(cmd) return commands.exec(prefix..cmd) end
     last=os.epoch('utc')
     if r.kind=='panel' or r.kind=='chat' then
-     ok,out=send('vesper_hud_message '..textutils.serializeJSON({text=r.msg,duration=duration,sender=cfg.owner}))
+     ok,out=painterHud(r.target,'vesper_hud_message',{text=r.msg,duration=duration,sender=cfg.owner})
     elseif r.kind=='title' then
      ok,out=send('title @s times 10 '..(duration*20)..' 10')
      if ok then ok,out=send('title @s subtitle '..textutils.serializeJSON({text=r.sub,color='white'})) end
