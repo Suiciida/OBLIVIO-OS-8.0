@@ -180,6 +180,7 @@ local function radarEntries()
 end
 
 local function drawExpanded(entries)
+ local animateRadar
  local W,H=screenW,screenH
  if W<128 or H<96 then
   hits={}
@@ -296,8 +297,19 @@ local function drawExpanded(entries)
   local plotBottom=bottom-(compact and 3 or 13)*unit
   local cy=(plotTop+plotBottom)/2
   local radius=math.max(4,math.min(cx-8*unit,(plotBottom-plotTop)/2-unit))
-  for ring=1,3 do
-   local r=radius*ring/3
+  local previousAngle
+  local sweepColors={-13557931,-11451014,-8437321,accent}
+  local function sweep(angle,erase)
+   for i,color in ipairs(sweepColors) do
+    local ray=angle-(#sweepColors-i)*0.09
+    line(cx,cy,cx+math.cos(ray)*radius,cy+math.sin(ray)*radius,erase and panel or color)
+   end
+  end
+  animateRadar=function()
+   local angle=os.clock()*math.pi/3
+   if previousAngle then sweep(previousAngle,true) end
+   for ring=1,3 do
+    local r=radius*ring/3
    for segment=0,23 do
     local a=segment*math.pi/12
     local b=(segment+1)*math.pi/12
@@ -306,10 +318,9 @@ local function drawExpanded(entries)
   end
   line(cx-radius,cy,cx+radius,cy,grid)
   line(cx,cy-radius,cx,cy+radius,grid)
-  if not compact then
-   label(inset*2,bottom-11*unit,dimension:match('([^:]+)$') or dimension,soft,split-inset*3)
-  end
-  for _,entry in ipairs(entries) do
+   sweep(angle,false)
+   previousAngle=angle
+   for _,entry in ipairs(entries) do
    local pos,state=entry.last,runtime[entry.name]
    if pos and state and state.online and pos.dim==dimension then
     local x,z=(pos.x-origin.x)/db.range,(pos.z-origin.z)/db.range
@@ -317,13 +328,19 @@ local function drawExpanded(entries)
     local scale=radius/math.max(1,distance)
     local px,py=cx+x*scale,cy+z*scale
     local focused=entry==selectedTarget
-    local size=focused and 4*unit or 2*unit
-    rect(px-size/2,py-size/2,size,size,focused and fg or accent)
+    local lit=distance>0 and (x*math.cos(angle)+z*math.sin(angle))/distance>0.97
+    local size=(focused and 4 or 2)*unit
+    rect(px-size/2,py-size/2,size,size,(focused or lit) and fg or accent)
     if focused then
      label(math.max(inset*2,math.min(px+3*unit,split-22*unit)),math.max(plotTop,math.min(py-5*unit,plotBottom-9*unit)),
       displayName(entry),fg,split-math.max(inset*2,math.min(px+3*unit,split-22*unit))-unit)
     end
    end
+   end
+  end
+  animateRadar()
+  if not compact then
+   label(inset*2,bottom-11*unit,dimension:match('([^:]+)$') or dimension,soft,split-inset*3)
   end
  end
  local listTop=top+13*unit
@@ -371,10 +388,11 @@ local function drawExpanded(entries)
  local bw=math.floor(W/#labels)
  for i,title in ipairs(labels) do button((i-1)*bw+unit,H-footer,bw-2*unit,footer-unit,title,i==3 and follow,actions[i]) end
  gpu.sync()
+ return animateRadar
 end
 
 local function render()
- local lastFrame,retry=nil,0
+ local lastFrame,retry,animation=nil,0,nil
  while true do
   if not gpu and os.clock()>=retry then bind(); retry=os.clock()+5 end
   if gpu then
@@ -392,10 +410,17 @@ local function render()
    local fingerprint=table.concat(key,'|')
    if fingerprint~=lastFrame then
     local ok,err=pcall(drawExpanded,entries)
-    if ok then lastFrame=fingerprint else gpuError=tostring(err); gpu=nil; hits={}; lastFrame=nil end
+    if ok then lastFrame=fingerprint; animation=err
+    else gpuError=tostring(err); gpu=nil; hits={}; lastFrame=nil; animation=nil end
+   elseif animation then
+    local ok,err=pcall(function() animation(); gpu.sync() end)
+    if not ok then
+     animation=nil
+     gpuError='Animacao: '..tostring(err)
+    end
    end
   else
-   lastFrame=nil; hits={}
+   lastFrame=nil; animation=nil; hits={}
   end
   sleep(0.25)
  end
