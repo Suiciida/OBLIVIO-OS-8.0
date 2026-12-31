@@ -72,19 +72,19 @@ local function cleanName(n,j)
  name=name:gsub(':[%w_%-]+:',''):gsub('^%s+',''):gsub('%s+$','')
  return name~='' and name:upper() or 'MEMBER '..j
 end
-local function selectMember(locked)
+local function selectMember(locked,puppetTarget)
  header(locked and 'ACTIVE PARALYSIS' or 'SCANNING PLAYERS')
- local res=rpc({op=locked and 'locks' or 'near'})
+ local res=rpc({op=locked and 'locks' or puppetTarget and 'puppet_targets' or 'near'})
  if not res.ok or type(res.names)~='table' then notice(res.error or 'UPDATE OMNIS'); return end
  if #res.names==0 then notice(locked and 'NO LOCKED MEMBERS' or 'NO PLAYERS FOUND'); return end
  local labels={}
  for j,n in ipairs(res.names) do
   local name=cleanName(n,j)
-  local status=n.status=='INCAPACITATED' and ' [D]' or n.status=='PARALYZED' and ' [P]' or n.status=='SYMBIOSIS' and ' [S]' or n.status=='RELEASE PENDING' and ' [Q]' or n.status=='UNREGISTERED' and ' [SEM TAG]' or n.worldwide and ' [GLOBAL]' or ''
+  local status=n.status=='INCAPACITATED' and ' [D]' or n.status=='PARALYZED' and ' [P]' or n.status=='SYMBIOSIS' and ' [S]' or n.status=='RELEASE PENDING' and ' [Q]' or n.status=='UNREGISTERED' and ' [SEM TAG]' or (n.status=='PUPPET' or n.status=='PUPPET_BODY') and ' [PUPPET]' or n.worldwide and ' [GLOBAL]' or ''
   local w=term.getSize()
   labels[j]=name:sub(1,math.max(1,w-2-#status))..status
  end
- local i=pick(locked and 'LOCKED MEMBERS' or 'PLAYERS',labels)
+ local i=pick(locked and 'LOCKED MEMBERS' or puppetTarget and 'ALVO DO BRINQUEDO' or 'PLAYERS',labels)
  if i then return res.names[i],cleanName(res.names[i],i) end
 end
 local function compose(target,label)
@@ -119,6 +119,51 @@ local function operate(member,label,op)
  local r=rpc({op=op,target=member.id})
  notice(r.ok and (r.message or 'OPERATION ACCEPTED') or r.error,r.ok)
 end
+local function puppetRequest(member,action,extra)
+ local reply=rpc({op='puppet',target=member.id,action=action,victim=action=='toy' and extra or nil,
+  direction=action=='step' and extra or nil})
+ if not reply.ok then notice(reply.error or 'PUPPET FAILED') end
+ return reply.ok
+end
+local function puppetMove(member)
+ local labels={'FRENTE','TRAS','ESQUERDA','DIREITA','SUBIR','DESCER','GIRAR ESQUERDA','GIRAR DIREITA','SOLTAR','VOLTAR'}
+ local directions={'forward','back','left','right','up','down','turn_left','turn_right'}
+ while true do
+  local i=pick('CONTROLE CORPORAL',labels)
+  if i==9 then
+   if puppetRequest(member,'stop') then notice('PUPPET LIBERADO',true) end
+   return
+  end
+  if not i or not directions[i] then return end
+  puppetRequest(member,'step',directions[i])
+ end
+end
+local function puppetMenu(member,label)
+ if member.status=='PUPPET_BODY' then return puppetMove(member) end
+ if member.status=='PUPPET' then
+  if pick('PUPPET / '..label,{'VOLTAR','SOLTAR'})==2 and puppetRequest(member,'stop') then
+   notice('PUPPET LIBERADO',true)
+  end
+  return
+ end
+ local mode=pick('PUPPET / '..label,{'CONTROLE CORPORAL','BRINQUEDO','GUARDA','VOLTAR'})
+ if mode==1 then
+  if puppetRequest(member,'body') then puppetMove(member) end
+ elseif mode==2 then
+  local targetMode=pick('BRINQUEDO',{'ALVO ESPECIFICO','TODOS OS JOGADORES','VOLTAR'})
+  local victim,description
+  if targetMode==1 then
+   local target,name=selectMember(false,true)
+   if not target then return end
+   if target.id==member.id then return notice('ESCOLHA OUTRO ALVO') end
+   victim,description=target.id,name
+  elseif targetMode==2 then
+   victim,description='all','TODOS OS JOGADORES'
+  else return end
+  if pick('ATE A MORTE / '..description,{'CANCELAR','CONFIRMAR BRINQUEDO'})==2 and
+     puppetRequest(member,'toy',victim) then notice('BRINQUEDO ATIVO',true) end
+ elseif mode==3 and puppetRequest(member,'guard') then notice('GUARDA ATIVO',true) end
+end
 local function memberControl()
  local member,label=selectMember(false)
  if not member then return end
@@ -131,10 +176,14 @@ local function memberControl()
   ops[2]='paralyze'; labels[2]='PARALISIA'
   ops[3]='symbiosis'; labels[3]='SIMBIOSE'
   ops[4]='down'; labels[4]='DERRUBAR'
+  ops[5]='puppet'; labels[5]='PUPPET'
+ elseif member.status=='PUPPET' or member.status=='PUPPET_BODY' then
+  ops[2]='puppet'; labels[2]='PUPPET'
  end
  labels[#labels+1]='BACK'
  local op=ops[pick(label,labels) or 0]
  if op=='send' then compose(member.id,label)
+ elseif op=='puppet' then puppetMenu(member,label)
  elseif op then operate(member,label,op) end
 end
 local function releaseMember()
