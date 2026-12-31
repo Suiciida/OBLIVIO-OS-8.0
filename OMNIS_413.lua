@@ -428,6 +428,15 @@ local function dispatchStored(uuid,channel,payload)
   memberExec(uuid,'kubejs custom_command '..channel)
   -- The KubeJS handler consumes this entry only after issuing the Painter update.
   if commands.exec('execute unless data '..storage) then return true,{} end
+  if channel=='vesper_puppet' then
+   local _,lines=commands.exec('data get '..storage)
+   commands.exec('data remove '..storage)
+   for _,line in ipairs(lines or {}) do
+    local code=line:match('PUPPET_ERROR_([A-Z_]+)')
+    if code then return false,{code:gsub('_',' ')} end
+   end
+   return false,{'PUPPET SCRIPT DID NOT RESPOND'}
+  end
  end
  commands.exec('data remove '..storage)
  return false,{'SERVER SCRIPT DID NOT ACCEPT REQUEST'}
@@ -671,9 +680,9 @@ local function pocketServer()
      end
      if action=='toy' and r.victim~='all' and not uuidSelector(r.victim) then return failure('INVALID PUPPET VICTIM') end
      if action=='step' and (type(r.direction)~='string' or #r.direction>16) then return failure('INVALID PUPPET DIRECTION') end
-     local ok=dispatchStored(r.target,'vesper_puppet',{action=action,owner=cfg.owner,
+     local ok,errors=dispatchStored(r.target,'vesper_puppet',{action=action,owner=cfg.owner,
       victim=action=='toy' and r.victim or nil,direction=action=='step' and r.direction or nil})
-     return ok and result('PUPPET / '..action:upper()) or failure('PUPPET REQUEST REJECTED')
+     return ok and result('PUPPET / '..action:upper()) or failure(errors and errors[1] or 'PUPPET REQUEST REJECTED')
     end
     if r.op=='locks' then return {ok=true,names=listLocks()} end
     if r.op=='release' then
