@@ -79,6 +79,7 @@ function puppetEnd(server, session, member) {
         puppetSessions.delete(session.id);
         puppetAttackAt.delete(session.id);
         if (member) {
+            if (session.sneaking) member.setShiftKeyDown(false);
             member.removeTag('vesper_puppet_active');
             member.removeTag('vesper_puppet_body');
         }
@@ -87,8 +88,8 @@ function puppetEnd(server, session, member) {
 }
 
 function puppetStep(server, member, dx, dy, dz, facing) {
-    const level = member.serverLevel();
-    if (!level.noCollision(member, member.getBoundingBox().move(dx, dy, dz))) return false;
+    const level = member.level;
+    if (!level.noCollision(member, member.boundingBox.move(dx, dy, dz))) return false;
     return server.runCommandSilent('execute as ' + puppetName(member) + ' at @s run tp @s ' + (member.x + dx) + ' ' +
         (member.y + dy) + ' ' + (member.z + dz) + (facing || '')) > 0;
 }
@@ -183,6 +184,13 @@ function puppetRequest(server, member, request) {
     if (!owner || !owner.isAlive()) return 'CONFIGURED_OPERATOR_OFFLINE_OR_DEAD';
     if (request.action === 'step') {
         if (!current || current.mode !== 'body') return 'BODY_CONTROL_NOT_ACTIVE';
+        if (request.direction === 'sneak') {
+            const sneaking = !current.sneaking;
+            member.setShiftKeyDown(sneaking);
+            current.sneaking = sneaking;
+            puppetStore(server);
+            return true;
+        }
         if (!puppetBodyStep(server, member, request.direction)) return 'MOVEMENT_BLOCKED_OR_INVALID';
         current.anchor = puppetPosition(member);
         puppetStore(server);
@@ -277,6 +285,7 @@ ServerEvents.tick(event => {
                 puppetEnd(server, session, member);
                 continue;
             }
+            if (session.sneaking && !member.isShiftKeyDown()) member.setShiftKeyDown(true);
             const anchor = session.anchor;
             if (anchor && (puppetDimension(member) !== anchor.dimension ||
                 (member.x - anchor.x) ** 2 + (member.y - anchor.y) ** 2 + (member.z - anchor.z) ** 2 > 0.05 ||
