@@ -90,8 +90,11 @@ local previousSnapshot
 local controlStatus
 local function radarSnapshot()
  local ok,lines=commands.exec('data get storage oblivio:omnis_radar snapshot')
- local payload=ok and lines and lines[1] and lines[1]:match('OMNIS1|([%w_.,;:/%-]*)')
- if not payload then radarBridge=false; roster={}; previousSnapshot=nil; return false end
+ local stamp,payload
+ if ok and lines and lines[1] then
+  stamp,payload=lines[1]:match('(%d+)|OMNIS1|([%w_.,;:/%-]*)')
+ end
+ if not stamp or os.epoch('utc')-tonumber(stamp)>20000 then radarBridge=false; roster={}; previousSnapshot=nil; return false end
  if radarBridge and payload==previousSnapshot then return true end
  radarBridge=true; previousSnapshot=payload
  local nextRoster,seen={},{}
