@@ -115,13 +115,17 @@ local function radarSnapshot()
 end
 local function poll()
  while true do
+  local bridged=radarSnapshot()
   for _,t in ipairs(db.targets) do
-   local s=query(t.name,'Pos'); local a,b,c
+   local live=roster[t.name]
+   local s=not bridged and query(t.name,'Pos'); local a,b,c
    if s then a,b,c=s:match('%[([%+%-%.%deE]+)[dD]?,%s*([%+%-%.%deE]+)[dD]?,%s*([%+%-%.%deE]+)[dD]?%]') end
+   if live then a,b,c=live.last.x,live.last.y,live.last.z end
    a,b,c=tonumber(a),tonumber(b),tonumber(c)
    local r=runtime[t.name] or {}; runtime[t.name]=r; local was=r.online; local oldDim=t.last and t.last.dim
    if a and b and c then
-    local dim=query(t.name,'Dimension'); dim=dim and dim:match('"([^"]+)"') or 'unknown'
+    local dim=live and live.last.dim
+    if not dim then local value=query(t.name,'Dimension'); dim=value and value:match('"([^"]+)"') or 'unknown' end
     local now=os.epoch('utc'); local old=t.last
     r.speed=0
     if r.online and old and old.dim==dim and now>old.time then r.speed=math.sqrt((a-old.x)^2+(b-old.y)^2+(c-old.z)^2)*1000/(now-old.time) end
@@ -131,7 +135,7 @@ local function poll()
    else r.online=false end
    if was~=r.online or (r.online and oldDim and oldDim~=t.last.dim) then events[#events+1]={name=t.name,status=r.online and (was and 'DIMENSION CHANGE' or 'ACQUIRED') or 'LOST',time=os.epoch('utc')}; if #events>80 then table.remove(events,1) end end
   end
-  sleep(0.5)
+  sleep(1)
  end
 end
 local function draw()
@@ -197,6 +201,20 @@ local function deployTimer()
  end
 end
 local function native()
+ local targets,seen={},{}
+ local dim=db.dimension or 'minecraft:overworld'
+ if tab~='GLOBAL' then
+  for _,t in ipairs(db.targets) do targets[#targets+1]=t; seen[t.name]=true end
+ end
+ local names={}
+ for name,t in pairs(roster) do
+  local inside=tab=='LOCAL' and t.last.dim==dim and
+   (t.last.x-db.origin.x)^2+(t.last.z-db.origin.z)^2<=db.range^2
+  if not seen[name] and (t.member or inside) then names[#names+1]=name end
+ end
+ table.sort(names)
+ for _,name in ipairs(names) do targets[#targets+1]=roster[name] end
+ selected=math.min(selected,math.max(1,#targets))
  local W,H=db.gpu.width,db.gpu.height; local scale=H/810
  local function rect(x,y,w,h,r,g,b) gpu.fillRect(id,math.floor(x),math.floor(y),math.max(1,math.floor(w)),math.max(1,math.floor(h)),r,g,b) end
  local function txt(x,y,v,size,r,g,b) gpu.drawText(id,tostring(v),math.floor(x),math.floor(y),r or 225,g or 225,b or 230,'DejaVu Sans Mono',math.max(8,math.floor(size*scale)),'plain') end
@@ -204,34 +222,56 @@ local function native()
  local function brand(x,y,k) for _,v in ipairs(logo) do rect(x+v[1]*k,y+v[2]*k,v[3]*k,k,205,210,218) end end
  local mw,mh=physical.getSize(); hits={}
  local function hit(x,y,w,h,fn) hits[#hits+1]={x=math.floor(x/W*mw)+1,y=math.floor(y/H*mh)+1,n=math.ceil(w/W*mw)+1,hh=math.ceil(h/H*mh)+1,fn=fn} end
- local function btn(x,y,w,h,label,fn) rect(x,y,w,h,48,17,25); rect(x,y,w,3,170,45,60); txt(x+12,y+8,label,23,240,160,165); hit(x,y,w,h,fn) end
- gpu.clear(id,8,9,12); rect(0,0,W,100*scale,24,12,18); rect(0,98*scale,W,2,230,45,65); brand(24,8*scale,math.min(1.25*scale,80*scale/logoH)); txt(W*.22,18*scale,'OMNIS / SURVEILLANCE',38,240,65,80); txt(W*.22,62*scale,'OBLIVIO // STRATEGIC INTELLIGENCE / V3.7.1',19,160,145,155)
- local count=0; for _,t in ipairs(db.targets) do if runtime[t.name] and runtime[t.name].online then count=count+1 end end
- txt(W*.78,32*scale,'ONLINE '..count..' / '..#db.targets,26,90,220,155)
- local top=115*scale; local bottom=H-80*scale; local split=W*.61; local cx=split*.5; local cy=(top+bottom)/2; local rad=math.min(split*.42/2.02,(bottom-top)*.43); local aspect=2.02
- rect(12,top,split-24,bottom-top,14,12,18); rect(split,top,W-split-12,bottom-top,19,15,22); rect(12,top,split-24,3,125,35,48); rect(split,top,W-split-12,3,125,35,48); rect(split,top,3,bottom-top,80,30,40)
- local target=db.targets[selected]; local origin=db.origin; local dimension=db.dimension or 'minecraft:overworld'; if follow and target and target.last then origin=target.last; dimension=origin.dim end
- if true then
- for j=1,4 do for i=0,159 do local a=i*math.pi/80; local b=a+math.pi/80; line(cx+math.cos(a)*rad*aspect*j/4,cy+math.sin(a)*rad*j/4,cx+math.cos(b)*rad*aspect*j/4,cy+math.sin(b)*rad*j/4,85,36,48) end end
- for j=0,7 do local a=j*math.pi/4; line(cx,cy,cx+math.cos(a)*rad*aspect,cy+math.sin(a)*rad,54,29,39) end
- for j=0,9 do local a=phase-j*.035; line(cx,cy,cx+math.cos(a)*rad*aspect,cy+math.sin(a)*rad,math.floor(220-j*17),35,52) end
+ local function btn(x,y,w,h,label,fn) rect(x,y,w,h,60,27,64); rect(x,y,w,3,153,92,188); txt(x+12,y+8,label,23,230,189,249); hit(x,y,w,h,fn) end
+ gpu.clear(id,13,8,22)
+ rect(0,0,W,104*scale,35,17,42)
+ rect(0,0,W,4*scale,164,96,212)
+ brand(24,12*scale,math.min(1.25*scale,73*scale/logoH))
+ txt(W*.22,15*scale,'OMNIS / BELLADONNA',42,236,200,255)
+ txt(W*.22,66*scale,'OBLIVIO  /  CENTRAL DE RASTREAMENTO',22,185,144,209)
+ local count=0; for _,t in ipairs(targets) do if runtime[t.name] and runtime[t.name].online then count=count+1 end end
+ txt(W*.75,24*scale,count..' ONLINE / '..#targets,23,230,192,247)
+ txt(W*.75,58*scale,radarBridge and 'SINAL KUBEJS' or 'SINAL NATIVO',19,173,144,198)
+ local top=163*scale; local bottom=H-80*scale; local split=W*.61; local cx=split*.5; local cy=(top+bottom)/2; local rad=math.min(split*.42/2.02,(bottom-top)*.43); local aspect=2.02
+ rect(12,top,split-24,bottom-top,21,13,33); rect(split,top,W-split-12,bottom-top,28,15,39); rect(12,top,split-24,3,104,58,136); rect(split,top,W-split-12,3,104,58,136); rect(split,top,3,bottom-top,71,42,92)
+ local target=targets[selected]; local origin=db.origin; local dimension=db.dimension or 'minecraft:overworld'; if follow and target and target.last then origin=target.last; dimension=origin.dim end
+ if tab~='GLOBAL' then
+ for j=1,4 do for i=0,47 do local a=i*math.pi/24; local b=a+math.pi/24; line(cx+math.cos(a)*rad*aspect*j/4,cy+math.sin(a)*rad*j/4,cx+math.cos(b)*rad*aspect*j/4,cy+math.sin(b)*rad*j/4,79,51,112) end end
+ for j=0,7 do local a=j*math.pi/4; line(cx,cy,cx+math.cos(a)*rad*aspect,cy+math.sin(a)*rad,54,35,77) end
  txt(cx-8,cy-rad-30*scale,'N',22); txt(cx-8,cy+rad+8,'S',22); txt(cx-rad*aspect-30,cy,'W',22); txt(cx+rad*aspect+12,cy,'E',22)
  local function project(p) local x,z=(p.x-origin.x)/db.range,(p.z-origin.z)/db.range; local d=math.sqrt(x*x+z*z); if d>1 then x,z=x/d,z/d end; return cx+x*rad*aspect,cy+z*rad,d end
- for i,t in ipairs(db.targets) do local p=t.last; local r=runtime[t.name]; if p and r and r.online and p.dim==dimension then local tr=trails[t.name] or {}; local ax,ay; for _,v in ipairs(tr) do if v.dim==dimension then local x,y=project(v); if ax then line(ax,ay,x,y,95,35,48) end; ax,ay=x,y end end; local x,y,d=project(p); rect(x-5,y-5,10,10,245,65,d>1 and 20 or 85); if i==selected then rect(x-12,y-12,24,2,255,180,185); rect(x-12,y+12,24,2,255,180,185) end; txt(math.min(x+14,split-220),y-20,displayName(t),20,245,150,155) end end
+ for i,t in ipairs(targets) do local p=t.last; local r=runtime[t.name]; if p and r and r.online and p.dim==dimension then local tr=trails[t.name] or {}; local ax,ay; for _,v in ipairs(tr) do if v.dim==dimension then local x,y=project(v); if ax then line(ax,ay,x,y,109,68,146) end; ax,ay=x,y end end; local x,y,d=project(p); rect(x-5,y-5,10,10,d>1 and 232 or 181,116,242); if i==selected then rect(x-12,y-12,24,2,244,203,255); rect(x-12,y+12,24,2,244,203,255) end; txt(math.min(x+14,split-220),y-20,displayName(t),20,218,174,242) end end
  local other=0
- for _,t in ipairs(db.targets) do local p=t.last; local rr=runtime[t.name]; if p and rr and rr.online and p.dim~=dimension then other=other+1; if other<=12 then txt(28,top+45*scale+other*25*scale,displayName(t)..' / '..p.dim,17,190,150,170) end end end
- txt(28,top+12,'LIVE RADAR / '..dimension,22,180,100,115); txt(28,bottom-35*scale,'RANGE '..db.range..' BLOCKS',20)
- else txt(28,top+15,'SIGNAL ARCHIVES',32,240,65,80); for i=1,math.min(#events,12) do local e=events[#events-i+1]; txt(32,top+(40+i*38)*scale,e.name..' / '..e.status,24) end end
- local sx=split+24; txt(sx,top+12,'REGISTERED TARGETS / LIVE XYZ',27,240,65,80)
+ for _,t in ipairs(targets) do local p=t.last; local rr=runtime[t.name]; if p and rr and rr.online and p.dim~=dimension then other=other+1; if other<=12 then txt(28,top+45*scale+other*25*scale,displayName(t)..' / '..p.dim,17,190,150,170) end end end
+ txt(28,top+12,'RADAR / '..dimension,22,207,157,236); txt(28,bottom-35*scale,'RANGE '..db.range..' BLOCKS',20)
+ else
+  txt(32,top+18*scale,'REDE OBLIVIO',32,223,172,246)
+  local counts,dims={},{}
+  for _,t in ipairs(targets) do
+   local dimension=t.last.dim
+   if not counts[dimension] then dims[#dims+1]=dimension end
+   counts[dimension]=(counts[dimension] or 0)+1
+  end
+  table.sort(dims)
+  for i=1,math.min(#dims,math.floor((bottom-top-62*scale)/(36*scale))) do
+   local dimension=dims[i]
+   txt(35,top+(32+i*36)*scale,counts[dimension]..'  '..dimension,22)
+  end
+ end
+ local sx=split+24; txt(sx,top+12,tab=='GLOBAL' and 'MEMBROS ONLINE' or 'CONTATOS',27,218,174,242)
  local rows=math.max(1,math.floor((bottom-top-55*scale)/(76*scale)))
- page=math.min(page,math.max(1,math.ceil(#db.targets/rows)))
+ page=math.min(page,math.max(1,math.ceil(#targets/rows)))
  for j=1,rows do
-  local i=(page-1)*rows+j; local t=db.targets[i]
+  local i=(page-1)*rows+j; local t=targets[i]
   if t then
    local y=top+(50+(j-1)*76)*scale; local rr=runtime[t.name]; local online=rr and rr.online
-   rect(sx,y,W-sx-30,70*scale,30,20,30)
+   rect(sx,y,W-sx-30,70*scale,37,23,48)
+   if i==selected then rect(sx,y,4*scale,70*scale,187,107,231) end
    txt(sx+10,y+3,displayName(t),25)
-   txt(W-230*scale,y+3,online and 'LIVE' or 'OFFLINE',20,online and 80 or 180,online and 220 or 110,120)
+   local live=roster[t.name]
+   local state=live and controlStatus(live.uuid)
+   local label=online and (state and state~='AVAILABLE' and state or rr.state or 'LIVE') or 'OFFLINE'
+   txt(W-235*scale,y+3,label,19,online and 220 or 155,online and 174 or 133,online and 245 or 174)
    if t.last then
     txt(sx+10,y+27*scale,('X %.0f  Y %.0f  Z %.0f'):format(t.last.x,t.last.y,t.last.z),23)
     txt(sx+10,y+49*scale,t.last.dim..(online and '' or ' / LAST KNOWN'),17,155,145,155)
@@ -239,15 +279,28 @@ local function native()
    hit(sx,y,W-sx-30,70*scale,function() selected=i end)
   end
  end
+ local tabs={'RADAR','LOCAL','GLOBAL'}
+ for i,mode in ipairs(tabs) do
+  btn(14+(i-1)*W*.16,112*scale,W*.15,40*scale,(tab==mode and '> ' or '')..mode,function()
+   tab=mode; selected=1; page=1; follow=false
+   if mode=='LOCAL' then db.range=256; save() end
+  end)
+ end
  local bw=W/5
- local labels={'ZOOM +','ZOOM -','FOLLOW OFF','PREV','NEXT'}
- local actions={function() db.range=math.max(256000,db.range/2); save() end,function() db.range=math.min(33554432,db.range*2); save() end,function() follow=false; tab='RADAR' end,function() page=math.max(1,page-1) end,function() page=math.min(math.max(1,math.ceil(#db.targets/rows)),page+1) end}
- for i=1,5 do btn((i-1)*bw+5,H-65*scale,bw-10,55*scale,labels[i],actions[i]) end
+ local labels={'ZOOM +','ZOOM -',follow and 'SEGUINDO' or 'SEGUIR','ANT','PROX'}
+ local actions={
+  function() db.range=math.max(32,db.range/2); save() end,
+  function() db.range=math.min(33554432,db.range*2); save() end,
+  function() follow=not follow; tab='RADAR' end,
+  function() page=math.max(1,page-1) end,
+  function() page=math.min(math.max(1,math.ceil(#targets/rows)),page+1) end
+ }
+ for i=1,#labels do btn((i-1)*bw+5,H-65*scale,bw-10,55*scale,labels[i],actions[i]) end
  gpu.updateDisplay(id)
 end
 
 local function render() sleep(3); local retry=0; while true do if not gpu and db.gpu and os.clock()>=retry then retry=os.clock()+5; bind() end; phase=(phase+0.12)%(2*math.pi); if gpu then mon=virtual; local ok,e=pcall(function() native() end); if not ok then gpuError=tostring(e); gpu=nil; hits={}; -- GPU error retained for diagnostics
- end else physical.setBackgroundColor(colors.black); physical.clear(); physical.setCursorPos(1,1); physical.setTextColor(colors.purple); physical.write('DIRECTGPU OFFLINE - see gpu-status'); hits={} end; sleep(0.25) end end
+ end else physical.setBackgroundColor(colors.black); physical.clear(); physical.setCursorPos(1,1); physical.setTextColor(colors.purple); physical.write('DIRECTGPU OFFLINE - see gpu-status'); hits={} end; sleep(1) end end
 local function touch() while true do local _,side,x,y=os.pullEvent('monitor_touch'); if side==peripheral.getName(physical) then for _,b in ipairs(hits) do if y>=b.y and y<b.y+(b.hh or 1) and x>=b.x and x<b.x+b.n then b.fn(); break end end end end end
 local signalBars={}
 local function signalWorker()
@@ -479,7 +532,7 @@ local function procedureHud(uuid,mode,remaining)
 end
 local function failure(err) return {ok=false,error=err} end
 local function result(msg) return {ok=true,message=msg} end
-local function controlStatus(uuid)
+controlStatus=function(uuid)
  local lock=control.locks[uuid]
  if lock then
   if lock.release then return 'RELEASE PENDING' end
