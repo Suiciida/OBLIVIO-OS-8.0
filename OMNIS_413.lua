@@ -602,6 +602,20 @@ local function pocketServer()
  while not fs.exists(file) do sleep(5) end
  local f=fs.open(file,'r'); local cfg=textutils.unserialize(f.readAll()); f.close()
  if type(cfg)~='table' or type(cfg.id)~='number' or type(cfg.token)~='string' or #cfg.token<16 or type(cfg.owner)~='string' or not cfg.owner:match('^[%w_]+$') then while true do sleep(60) end end
+ local puppetOperators={cfg.owner}
+ if cfg.owner=='OBLV09' then puppetOperators[2]='KORPS23'
+ elseif cfg.owner=='KORPS23' then puppetOperators[2]='OBLV09' end
+ local function allowedPuppetOperator(name)
+  for _,operator in ipairs(puppetOperators) do if operator==name then return true end end
+  return false
+ end
+ local function onlinePuppetOperators()
+  local names={}
+  for _,name in ipairs(puppetOperators) do
+   if commands.exec('execute if entity @a[name='..name..',limit=1]') then names[#names+1]=name end
+  end
+  return names
+ end
  local opened=false
  while not opened do
   for _,side in ipairs(peripheral.getNames()) do
@@ -665,6 +679,7 @@ local function pocketServer()
    local function handle()
     if r.op=='near' then return {ok=true,names=discoverPlayers()} end
     if r.op=='puppet_targets' then return {ok=true,names=discoverPlayers(true)} end
+    if r.op=='puppet_operators' then return {ok=true,names=onlinePuppetOperators()} end
     if r.op=='puppet' then
      if not uuidSelector(r.target) then return failure('INVALID TARGET') end
      local action=r.action
@@ -680,7 +695,10 @@ local function pocketServer()
      end
      if action=='toy' and r.victim~='all' and not uuidSelector(r.victim) then return failure('INVALID PUPPET VICTIM') end
      if action=='step' and (type(r.direction)~='string' or #r.direction>16) then return failure('INVALID PUPPET DIRECTION') end
-     local ok,errors=dispatchStored(r.target,'vesper_puppet',{action=action,owner=cfg.owner,
+     local operator=r.operator
+     if operator==nil then operator=onlinePuppetOperators()[1] or cfg.owner end
+     if not allowedPuppetOperator(operator) then return failure('PUPPET OPERATOR NOT AUTHORIZED') end
+     local ok,errors=dispatchStored(r.target,'vesper_puppet',{action=action,owner=operator,
       victim=action=='toy' and r.victim or nil,direction=action=='step' and r.direction or nil})
      return ok and result('PUPPET / '..action:upper()) or failure(errors and errors[1] or 'PUPPET REQUEST REJECTED')
     end
