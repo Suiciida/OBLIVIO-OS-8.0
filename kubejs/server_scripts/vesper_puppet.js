@@ -30,6 +30,11 @@ function puppetEligible(player) {
     return player && player.isAlive() && !player.isCreative() && !player.isSpectator();
 }
 
+function puppetOblivioMember(player) {
+    const tags = player.getTags();
+    return tags.contains('oblivio') || tags.contains('oblivio_member');
+}
+
 function puppetDimension(entity) {
     return String(entity.level.dimension);
 }
@@ -208,7 +213,7 @@ function puppetRequest(server, member, request) {
     const targets = [];
     if (request.action === 'toy') {
         for (const candidate of puppetPlayers(server)) {
-            if (!puppetEligible(candidate) || puppetId(candidate) === id || puppetId(candidate) === puppetId(owner)) continue;
+            if (!puppetEligible(candidate) || puppetOblivioMember(candidate) || puppetId(candidate) === id || puppetId(candidate) === puppetId(owner)) continue;
             if (request.victim === 'all' || request.victim === puppetId(candidate)) targets.push(puppetId(candidate));
         }
         if (!targets.length) return 'NO_ELIGIBLE_TARGET';
@@ -311,8 +316,14 @@ ServerEvents.tick(event => {
         target = null;
         best = Infinity;
         for (const candidate of puppetPlayers(server)) {
-            if (!puppetEligible(candidate) || !puppetSameDimension(candidate, member) ||
-                session.targets.indexOf(puppetId(candidate)) < 0) continue;
+            const candidateId = puppetId(candidate);
+            if (session.targets.indexOf(candidateId) < 0) continue;
+            if (puppetOblivioMember(candidate)) {
+                session.targets = session.targets.filter(id => id !== candidateId);
+                puppetStore(server);
+                continue;
+            }
+            if (!puppetEligible(candidate) || !puppetSameDimension(candidate, member)) continue;
             distance = member.distanceToSqr(candidate);
             if (distance < best) {
                 best = distance;
