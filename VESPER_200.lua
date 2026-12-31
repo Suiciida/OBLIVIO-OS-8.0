@@ -138,11 +138,11 @@ local function puppetRequest(member,action,extra)
  return reply.ok
 end
 local function puppetMove(member)
- local labels={'FRENTE','TRAS','ESQUERDA','DIREITA','SUBIR','DESCER','GIRAR ESQUERDA','GIRAR DIREITA','SOLTAR','VOLTAR'}
- local directions={'forward','back','left','right','up','down','turn_left','turn_right'}
+ local labels={'FRENTE','TRAS','ESQUERDA','DIREITA','SUBIR','DESCER','GIRAR ESQUERDA','GIRAR DIREITA','SHIFT / AGACHAR','SOLTAR','VOLTAR'}
+ local directions={'forward','back','left','right','up','down','turn_left','turn_right','sneak'}
  while true do
   local i=pick('CONTROLE CORPORAL',labels)
-  if i==9 then
+  if i==#directions+1 then
    if puppetRequest(member,'stop') then notice('PUPPET LIBERADO',true) end
    return
   end
