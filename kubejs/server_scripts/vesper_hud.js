@@ -65,80 +65,67 @@ function vesperHudAlias(server, owner) {
     return Array.from(display).slice(0, 23).join('');
 }
 
-ServerEvents.commandRegistry(event => {
-    event.register(event.commands.literal('vesper_hud_message')
-        .requires(source => source.hasPermission(2))
-        .then(event.commands.argument('payload', VesperHudString.greedyString()).executes(context => {
-            const source = context.getSource();
-            const player = source.getPlayerOrException();
-            let payload;
-            try {
-                payload = JSON.parse(VesperHudString.getString(context, 'payload'));
-            } catch (error) {
-                return 0;
-            }
-            if (!payload || typeof payload.text !== 'string' || !payload.text.trim() ||
-                payload.text.length > 240 || !Number.isInteger(payload.duration) ||
-                payload.duration < 3 || payload.duration > 30) return 0;
+function vesperHudShowMessage(server, player, payload) {
+    if (!payload || typeof payload.text !== 'string' || !payload.text.trim() ||
+        payload.text.length > 240 || !Number.isInteger(payload.duration) ||
+        payload.duration < 3 || payload.duration > 30) return 0;
 
-            const server = source.getServer();
-            const alias = vesperHudAlias(server, payload.sender);
-            const lines = vesperHudWrap(payload.text);
-            const height = Math.max(72, 48 + lines.length * 11);
-            const timer = {type: 'rectangle', x: 75, y: 7 + height, w: 139, h: 1, color: '#B9486D', z: 3};
-            const panel = {
-                vesper_msg_emblem: {remove: true},
-                vesper_msg_bg: {remove: true},
-                vesper_msg_edge: {remove: true},
-                vesper_msg_frame: {remove: true},
-                vesper_msg_badge: {remove: true},
-                vesper_shell_cap: {type: 'rectangle', x: 23, y: 14, w: 194, h: 2, color: '#EE291726', z: 1},
-                vesper_shell_upper: {type: 'rectangle', x: 19, y: 16, w: 202, h: 4, color: '#F2221722', z: 1},
-                vesper_shell_body: {type: 'rectangle', x: 16, y: 20, w: 208, h: height - 12, color: '#F218111B', z: 1},
-                vesper_shell_lower: {type: 'rectangle', x: 19, y: height + 8, w: 202, h: 4, color: '#F2221722', z: 1},
-                vesper_shell_foot: {type: 'rectangle', x: 23, y: height + 12, w: 194, h: 2, color: '#EE291726', z: 1},
-                vesper_shell_accent: {type: 'rectangle', x: 24, y: 14, w: 48, h: 1, color: '#D76888', z: 3},
-                vesper_portrait_top: {type: 'rectangle', x: 33, y: 23, w: 24, h: 4, color: '#652D48', z: 2},
-                vesper_portrait_mid: {type: 'rectangle', x: 25, y: 27, w: 40, h: 34, color: '#3A2235', z: 2},
-                vesper_portrait_foot: {type: 'rectangle', x: 33, y: 61, w: 24, h: 4, color: '#652D48', z: 2},
-                vesper_portrait_left: {type: 'rectangle', x: 25, y: 34, w: 1, h: 14, color: '#AD496E', z: 3},
-                vesper_portrait_right: {type: 'rectangle', x: 64, y: 43, w: 1, h: 14, color: '#AD496E', z: 3},
-                vesper_msg_sender: {type: 'text', x: 75, y: 22, text: 'O B L I V I O', color: '#F28CA7', z: 3},
-                vesper_msg_alias: {type: 'text', x: 75, y: 34, text: alias, visible: !!alias,
-                    color: '#CCA0B6', scale: 0.8, z: 3},
-                vesper_msg_body: {type: 'text', x: 75, y: alias ? 47 : 37, textLines: lines, color: '#FAEDF5', lineSpacing: 2, scale: 0.9, z: 3},
-                vesper_timer_track: {type: 'rectangle', x: 75, y: 7 + height, w: 139, h: 1, color: '#4C293D', z: 2},
-                vesper_msg_timer: timer
-            };
-            for (const name of Object.keys(vesperPortraitParts)) panel[name] = vesperPortraitParts[name];
-            player.paint(panel);
-            if (!vesperHudBelladonnaSent) {
-                vesperHudBelladonnaSent = true;
-                console.info('[VESPER HUD] Belladonna V3.7 enviada pelo comando.');
-            }
+    const alias = vesperHudAlias(server, payload.sender);
+    const lines = vesperHudWrap(payload.text);
+    const height = Math.max(72, 48 + lines.length * 11);
+    const timer = {type: 'rectangle', x: 75, y: 7 + height, w: 139, h: 1, color: '#B9486D', z: 3};
+    const panel = {
+        vesper_msg_emblem: {remove: true},
+        vesper_msg_bg: {remove: true},
+        vesper_msg_edge: {remove: true},
+        vesper_msg_frame: {remove: true},
+        vesper_msg_badge: {remove: true},
+        vesper_shell_cap: {type: 'rectangle', x: 23, y: 14, w: 194, h: 2, color: '#EE291726', z: 1},
+        vesper_shell_upper: {type: 'rectangle', x: 19, y: 16, w: 202, h: 4, color: '#F2221722', z: 1},
+        vesper_shell_body: {type: 'rectangle', x: 16, y: 20, w: 208, h: height - 12, color: '#F218111B', z: 1},
+        vesper_shell_lower: {type: 'rectangle', x: 19, y: height + 8, w: 202, h: 4, color: '#F2221722', z: 1},
+        vesper_shell_foot: {type: 'rectangle', x: 23, y: height + 12, w: 194, h: 2, color: '#EE291726', z: 1},
+        vesper_shell_accent: {type: 'rectangle', x: 24, y: 14, w: 48, h: 1, color: '#D76888', z: 3},
+        vesper_portrait_top: {type: 'rectangle', x: 33, y: 23, w: 24, h: 4, color: '#652D48', z: 2},
+        vesper_portrait_mid: {type: 'rectangle', x: 25, y: 27, w: 40, h: 34, color: '#3A2235', z: 2},
+        vesper_portrait_foot: {type: 'rectangle', x: 33, y: 61, w: 24, h: 4, color: '#652D48', z: 2},
+        vesper_portrait_left: {type: 'rectangle', x: 25, y: 34, w: 1, h: 14, color: '#AD496E', z: 3},
+        vesper_portrait_right: {type: 'rectangle', x: 64, y: 43, w: 1, h: 14, color: '#AD496E', z: 3},
+        vesper_msg_sender: {type: 'text', x: 75, y: 22, text: 'O B L I V I O', color: '#F28CA7', z: 3},
+        vesper_msg_alias: {type: 'text', x: 75, y: 34, text: alias, visible: !!alias,
+            color: '#CCA0B6', scale: 0.8, z: 3},
+        vesper_msg_body: {type: 'text', x: 75, y: alias ? 47 : 37, textLines: lines, color: '#FAEDF5', lineSpacing: 2, scale: 0.9, z: 3},
+        vesper_timer_track: {type: 'rectangle', x: 75, y: 7 + height, w: 139, h: 1, color: '#4C293D', z: 2},
+        vesper_msg_timer: timer
+    };
+    for (const name of Object.keys(vesperPortraitParts)) panel[name] = vesperPortraitParts[name];
+    player.paint(panel);
+    if (!vesperHudBelladonnaSent) {
+        vesperHudBelladonnaSent = true;
+        console.info('[VESPER HUD] Belladonna V3.7 enviada pelo comando.');
+    }
 
-            const id = String(player.uuid);
-            const notification = {};
-            const totalTicks = payload.duration * 20;
-            vesperHudMessages.set(id, notification);
-            let remaining = totalTicks;
-            function updateTimer() {
-                if (vesperHudMessages.get(id) !== notification) return;
-                remaining -= 10;
-                if (remaining > 0) {
-                    player.paint({vesper_msg_timer: {w: Math.ceil(timer.w * remaining / totalTicks)}});
-                    server.scheduleInTicks(10, updateTimer);
-                    return;
-                }
-                vesperHudMessages.delete(id);
-                const objects = {};
-                for (const name of Object.keys(panel)) objects[name] = {remove: true};
-                player.paint(objects);
-            }
+    const id = String(player.uuid);
+    const notification = {};
+    const totalTicks = payload.duration * 20;
+    vesperHudMessages.set(id, notification);
+    let remaining = totalTicks;
+    function updateTimer() {
+        if (vesperHudMessages.get(id) !== notification) return;
+        remaining -= 10;
+        if (remaining > 0) {
+            player.paint({vesper_msg_timer: {w: Math.ceil(timer.w * remaining / totalTicks)}});
             server.scheduleInTicks(10, updateTimer);
-            return 1;
-        })));
-});
+            return;
+        }
+        vesperHudMessages.delete(id);
+        const objects = {};
+        for (const name of Object.keys(panel)) objects[name] = {remove: true};
+        player.paint(objects);
+    }
+    server.scheduleInTicks(10, updateTimer);
+    return 1;
+}
 
 PlayerEvents.loggedOut(event => {
     vesperHudMessages.delete(String(event.player.uuid));
@@ -323,28 +310,62 @@ function vesperProcedureShow(server, player, mode, remaining) {
     server.scheduleInTicks(20, expire);
 }
 
+function vesperHudShowStatus(server, player, payload) {
+    if (!payload || typeof payload.mode !== 'string' ||
+        !Object.prototype.hasOwnProperty.call(vesperProcedureLabels, payload.mode)) return 0;
+    if (payload.mode === 'fusion' && (!Number.isInteger(payload.remaining) ||
+        payload.remaining < 0 || payload.remaining > 15)) return 0;
+    vesperProcedureShow(server, player, payload.mode, payload.remaining);
+    return 1;
+}
+
+function vesperHudPayload(raw) {
+    try {
+        return JSON.parse(String(raw));
+    } catch (error) {
+        return null;
+    }
+}
+
 ServerEvents.commandRegistry(event => {
-    event.register(event.commands.literal('vesper_hud_status')
-        .requires(source => source.hasPermission(2))
-        .then(event.commands.argument('payload', VesperHudString.greedyString()).executes(context => {
-            const source = context.getSource();
-            let payload;
-            try {
-                payload = JSON.parse(VesperHudString.getString(context, 'payload'));
-            } catch (error) {
-                return 0;
-            }
-            if (!payload || typeof payload.mode !== 'string' ||
-                !Object.prototype.hasOwnProperty.call(vesperProcedureLabels, payload.mode)) return 0;
-            if (payload.mode === 'fusion' && (!Number.isInteger(payload.remaining) ||
-                payload.remaining < 0 || payload.remaining > 15)) return 0;
-            vesperProcedureShow(source.getServer(), source.getPlayerOrException(), payload.mode, payload.remaining);
-            return 1;
-        })));
+    const message = event.commands.literal('vesper_hud_message').requires(source => source.hasPermission(2));
+    message.then(event.commands.argument('payload', VesperHudString.greedyString()).executes(context => {
+        const source = context.getSource();
+        return vesperHudShowMessage(source.getServer(), source.getPlayerOrException(),
+            vesperHudPayload(VesperHudString.getString(context, 'payload')));
+    }));
+    event.register(message);
+
+    const status = event.commands.literal('vesper_hud_status').requires(source => source.hasPermission(2));
+    status.then(event.commands.argument('payload', VesperHudString.greedyString()).executes(context => {
+        const source = context.getSource();
+        return vesperHudShowStatus(source.getServer(), source.getPlayerOrException(),
+            vesperHudPayload(VesperHudString.getString(context, 'payload')));
+    }));
+    event.register(status);
+});
+
+const VesperHudResourceLocation = Java.loadClass('net.minecraft.resources.ResourceLocation');
+const vesperHudInbox = new VesperHudResourceLocation('oblivio', 'vesper_hud');
+ServerEvents.customCommand('vesper_hud', event => {
+    const player = event.entity;
+    if (!player || !player.isPlayer()) return;
+    const server = player.getServer();
+    const storage = server.getCommandStorage();
+    const inbox = storage.get(vesperHudInbox);
+    const key = 'p' + String(player.uuid).replace(/-/g, '');
+    const payload = vesperHudPayload(inbox.getString(key));
+    if (!payload) return;
+    const accepted = payload.mode
+        ? vesperHudShowStatus(server, player, payload)
+        : vesperHudShowMessage(server, player, payload);
+    if (accepted !== 1) return;
+    inbox.remove(key);
+    storage.set(vesperHudInbox, inbox);
 });
 
 PlayerEvents.loggedOut(event => {
     vesperProcedureHud.delete(String(event.player.uuid));
 });
 
-console.info('[VESPER HUD] Veias pulsantes da OBLIVIO carregadas.');
+console.info('[VESPER HUD] Painel e efeitos carregados (ponte via storage).');
