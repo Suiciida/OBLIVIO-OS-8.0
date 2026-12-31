@@ -257,15 +257,15 @@ function vesperProcedureShow(server, player, mode, remaining) {
         current.lease = 60;
         if (fusion && current.remaining !== remaining) {
             current.remaining = remaining;
-            const update = {
+            var procedureUpdate = {
                 vesper_proc_detail: {text: detail},
                 vesper_proc_progress: {w: progress}
             };
             if (current.phase !== phase) {
                 current.phase = phase;
-                vesperProcedureEdges(update, mode, phase, false);
+                vesperProcedureEdges(procedureUpdate, mode, phase, false);
             }
-            player.paint(update);
+            player.paint(procedureUpdate);
         }
         return;
     }
