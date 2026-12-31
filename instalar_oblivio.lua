@@ -3,7 +3,7 @@ local programs = {omnis = 'OMNIS_413.lua', vesper = 'VESPER_200.lua'}
 local program = programs[args[1]]
 if not program then error('Uso: instalar_oblivio omnis ou instalar_oblivio vesper', 0) end
 
-local url = 'https://raw.githubusercontent.com/Suiciida/OBLIVIO-OS-8.0/fd40ee941305659f037f5a005dda8e6694f34b82/' .. program
+local url = 'https://raw.githubusercontent.com/Suiciida/OBLIVIO-OS-8.0/21aaa3dbc4c8fc58d001a75f8c4afdb5e12ed135/' .. program
 local pending = program .. '.download'
 local launcher = 'shell.run("' .. program .. '")\n'
 for _, path in ipairs({program, pending, 'startup', 'startup.lua', 'startup.lua.download'}) do
