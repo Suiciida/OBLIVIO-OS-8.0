@@ -30,13 +30,17 @@ function puppetEligible(player) {
     return player && player.isAlive() && !player.isCreative() && !player.isSpectator();
 }
 
+function puppetDimension(entity) {
+    return String(entity.level.dimension);
+}
+
 function puppetPosition(player) {
-    return {dimension: String(player.serverLevel().dimension().location()), x: player.x,
+    return {dimension: puppetDimension(player), x: player.x,
         y: player.y, z: player.z, yaw: player.getYRot(), pitch: player.getXRot()};
 }
 
 function puppetSameDimension(a, b) {
-    return String(a.level.dimension().location()) === String(b.level.dimension().location());
+    return puppetDimension(a) === puppetDimension(b);
 }
 
 function puppetStore(server) {
@@ -274,7 +278,7 @@ ServerEvents.tick(event => {
                 continue;
             }
             const anchor = session.anchor;
-            if (anchor && (String(member.serverLevel().dimension().location()) !== anchor.dimension ||
+            if (anchor && (puppetDimension(member) !== anchor.dimension ||
                 (member.x - anchor.x) ** 2 + (member.y - anchor.y) ** 2 + (member.z - anchor.z) ** 2 > 0.05 ||
                 Math.abs(member.getYRot() - anchor.yaw) > 5 || Math.abs(member.getXRot() - anchor.pitch) > 5)) {
                 puppetReturn(server, member, anchor);
