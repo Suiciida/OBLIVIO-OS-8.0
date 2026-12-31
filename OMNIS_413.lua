@@ -653,7 +653,7 @@ local function pocketServer()
    end
   end
   if all then
-   collect('execute as @a[gamemode=!creative,gamemode=!spectator,name=!'..cfg.owner..'] run data get entity @s UUID',true)
+   collect('execute as @a[tag=!oblivio,tag=!oblivio_member] run data get entity @s UUID',true)
   else
    collect('execute as @a[tag=oblivio_member] run data get entity @s UUID',true)
    collect('execute as @a[tag=oblivio,tag=!oblivio_member] run data get entity @s UUID',true)
