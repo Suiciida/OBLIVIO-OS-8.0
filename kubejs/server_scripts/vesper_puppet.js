@@ -36,7 +36,7 @@ function puppetDimension(entity) {
 
 function puppetPosition(player) {
     return {dimension: puppetDimension(player), x: player.x,
-        y: player.y, z: player.z, yaw: player.getYRot(), pitch: player.getXRot()};
+        y: player.y, z: player.z, yaw: player.yaw, pitch: player.pitch};
 }
 
 function puppetSameDimension(a, b) {
@@ -94,7 +94,7 @@ function puppetStep(server, member, dx, dy, dz, facing) {
 }
 
 function puppetBodyStep(server, member, direction) {
-    const yaw = member.getYRot() * Math.PI / 180;
+    const yaw = member.yaw * Math.PI / 180;
     const moves = {
         forward: [-Math.sin(yaw), 0, Math.cos(yaw)], back: [Math.sin(yaw), 0, -Math.cos(yaw)],
         left: [Math.cos(yaw), 0, Math.sin(yaw)], right: [-Math.cos(yaw), 0, -Math.sin(yaw)],
@@ -280,7 +280,7 @@ ServerEvents.tick(event => {
             const anchor = session.anchor;
             if (anchor && (puppetDimension(member) !== anchor.dimension ||
                 (member.x - anchor.x) ** 2 + (member.y - anchor.y) ** 2 + (member.z - anchor.z) ** 2 > 0.05 ||
-                Math.abs(member.getYRot() - anchor.yaw) > 5 || Math.abs(member.getXRot() - anchor.pitch) > 5)) {
+                Math.abs(member.yaw - anchor.yaw) > 5 || Math.abs(member.pitch - anchor.pitch) > 5)) {
                 puppetReturn(server, member, anchor);
             }
             continue;
