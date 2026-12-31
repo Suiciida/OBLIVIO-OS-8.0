@@ -211,8 +211,10 @@ ServerEvents.customCommand('vesper_puppet', event => {
 
 EntityEvents.hurt(event => {
     const victim = event.entity;
-    const attacker = event.source.getEntity();
-    if (!victim.isPlayer() || !attacker || !attacker.isLiving() || puppetId(attacker) === puppetId(victim)) return;
+    if (!victim.isPlayer()) return;
+    // KubeJS exposes the responsible entity as getActual; environmental damage has none.
+    const attacker = event.source.getActual();
+    if (!attacker || !attacker.isLiving() || puppetId(attacker) === puppetId(victim)) return;
     puppetThreats.set(puppetId(victim), {entity: attacker, until: puppetTick + 160});
 });
 
