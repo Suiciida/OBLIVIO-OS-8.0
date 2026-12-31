@@ -181,10 +181,9 @@ local function drawExpanded(entries)
  local W,H=screenW,screenH
  if W<128 or H<96 then
   hits={}
-  gpu.filledRectangle(0,0,W,H,-15988715)
-  gpu.filledRectangle(0,0,math.min(3,W),H,-4756004)
-  if W>=36 and H>=10 then gpu.drawText(4,1,'OMNIS',-1312015,0,1,0) end
-  if W>=55 and H>=22 then gpu.drawText(4,12,W..'x'..H,-3685143,0,1,0) end
+  if gpu.fill then gpu.fill(-12698812) end
+  if W>=48 and H>=20 then gpu.drawText(3,2,'OMNIS',-1312015,0,1,0) end
+  if W>=64 and H>=38 then gpu.drawText(3,20,W..'x'..H,-3685143,0,1,0) end
   gpu.sync()
   return
  end
@@ -194,7 +193,9 @@ local function drawExpanded(entries)
  local online,offline=-7151880,-5797735
  hits={}
  local function rect(x,y,w,h,c)
-  if w>=1 and h>=1 then gpu.filledRectangle(math.floor(x),math.floor(y),math.floor(w),math.floor(h),c) end
+  local left,top=math.max(0,math.floor(x)),math.max(0,math.floor(y))
+  local right,bottom=math.min(W-1,math.floor(x+w)),math.min(H-1,math.floor(y+h))
+  if right>left and bottom>top then gpu.filledRectangle(left,top,right-left,bottom-top,c) end
  end
  local function line(x,y,a,b,c)
   if gpu.line or gpu.lineS then
@@ -237,7 +238,7 @@ local function drawExpanded(entries)
  local split=math.floor(W*.55)
  local right=split+inset
  local cw=W-right-inset
- rect(0,0,W,H,background)
+ if gpu.fill then gpu.fill(background) else rect(0,0,W,H,background) end
  rect(0,0,W,header,panel)
  rect(0,0,unit,header,accent)
  label(inset,3*unit,'OMNIS / BELLADONNA',fg,split-inset*2)
