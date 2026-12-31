@@ -189,7 +189,8 @@ local function drawExpanded(entries)
   gpu.sync()
   return
  end
- local unit=math.max(1,math.floor(math.min(W/160,H/105)))
+ local unit=math.max(1,math.floor(math.min(W/200,H/125)))
+ local compact=H<140 or W<200
  local fg,soft,accent=-1312015,-3685143,-4756004
  local background,panel,card,active,grid=-15988715,-15133923,-14147030,-12698812,-12500918
  local online,offline=-7151880,-5797735
@@ -223,21 +224,22 @@ local function drawExpanded(entries)
    for i=0,steps do rect(x+(a-x)*i/steps,y+(b-y)*i/steps,1,1,c) end
   end
  end
- local function label(x,y,value,c,width,size)
-  size=size or unit
+ local function label(x,y,value,c,width,bg)
+  local size=unit
   value=tostring(value)
   if width then
    local function length(text)
-    return gpu.getTextLength and gpu.getTextLength(text,size,0) or #text*6*size
+    local measured=gpu.getTextLength and gpu.getTextLength(text,size,0) or 0
+    return math.max(measured,#text*7*size)
    end
    while value~='' and length(value)>width do value=value:sub(1,-2) end
   end
-  if value~='' then gpu.drawText(math.floor(x),math.floor(y),value,c,0,size,0) end
+  if value~='' then gpu.drawText(math.floor(x),math.floor(y),value,c,bg or panel,size,0) end
  end
  local function button(x,y,w,h,title,highlight,action)
   rect(x,y,w,h,highlight and active or card)
   if highlight then rect(x,y+h-unit,w,unit,accent) end
-  label(x+2*unit,y+2*unit,title,highlight and fg or soft,w-4*unit)
+  label(x+2*unit,y+3*unit,title,highlight and fg or soft,w-4*unit,highlight and active or card)
   hits[#hits+1]={x=x,y=y,w=w,h=h,fn=action}
  end
  local selectedTarget
@@ -249,7 +251,7 @@ local function drawExpanded(entries)
   origin=selectedTarget.last; dimension=origin.dim
  end
  local inset=3*unit
- local header,nav,footer=17*unit,13*unit,13*unit
+ local header,nav,footer=15*unit,15*unit,15*unit
  local top=header+nav+inset
  local bottom=H-footer-inset
  local split=math.floor(W*.55)
@@ -258,10 +260,8 @@ local function drawExpanded(entries)
  if gpu.fill then gpu.fill(background) else rect(0,0,W,H,background) end
  rect(0,0,W,header,panel)
  rect(0,0,unit,header,accent)
- label(inset,3*unit,'OMNIS / BELLADONNA',fg,split-inset*2)
- label(split,3*unit,radarBridge and 'KUBEJS' or 'SINAL NATIVO',radarBridge and online or offline,W-split-inset)
- label(inset,10*unit,'OBLIVIO',soft,split-inset*2)
- label(split,10*unit,#entries..' CONTATOS',soft,W-split-inset)
+ label(inset,3*unit,compact and 'OMNIS' or 'OMNIS / BELLADONNA',fg,split-inset*2)
+ label(split,3*unit,radarBridge and 'KUBEJS' or 'NATIVO',radarBridge and online or offline,W-split-inset)
  local modes={'RADAR','LOCAL','GLOBAL'}
  for i,mode in ipairs(modes) do
   local w=math.floor((W-inset*4)/3)
@@ -272,8 +272,10 @@ local function drawExpanded(entries)
  end
  rect(inset,top,split-inset,bottom-top,panel)
  rect(right,top,cw,bottom-top,panel)
- label(inset*2,top+2*unit,tab=='GLOBAL' and 'DIMENSOES' or ('RAIO '..math.floor(db.range)..' b'),accent,split-inset*3)
- label(right+inset,top+2*unit,'CONTATOS',accent,cw-2*inset)
+ local range=db.range
+ local rangeText=range>=1000000 and ('%.1fM'):format(range/1000000) or range>=1000 and ('%.1fk'):format(range/1000) or tostring(math.floor(range))
+ label(inset*2,top+2*unit,tab=='GLOBAL' and 'MUNDOS' or (rangeText..' b'),accent,split-inset*3)
+ label(right+inset,top+2*unit,compact and (#entries..' ALVOS') or (#entries..' CONTATOS'),accent,cw-2*inset)
  if tab=='GLOBAL' then
   local totals,dimensions={},{}
   for _,entry in ipairs(entries) do
@@ -282,16 +284,18 @@ local function drawExpanded(entries)
    totals[dim]=totals[dim]+1
   end
   table.sort(dimensions)
-  local count=math.floor((bottom-top-13*unit)/(10*unit))
+  local count=math.floor((bottom-top-14*unit)/(12*unit))
   for i=1,math.min(count,#dimensions) do
    local dim=dimensions[i]
-   label(inset*2,top+(4+i*10)*unit,totals[dim]..' '..dim,fg,split-inset*3)
+   label(inset*2,top+(3+i*12)*unit,totals[dim]..' '..(dim:match('([^:]+)$') or dim),fg,split-inset*3)
   end
   if #dimensions==0 then label(inset*2,top+14*unit,radarBridge and 'SEM MEMBROS ONLINE' or 'SEM DADOS KUBEJS',soft,split-inset*3) end
  else
   local cx=(split+inset)/2
-  local cy=(top+bottom+7*unit)/2
-  local radius=math.max(4,math.min(cx-8*unit,(bottom-top)/2-10*unit))
+  local plotTop=top+14*unit
+  local plotBottom=bottom-(compact and 3 or 13)*unit
+  local cy=(plotTop+plotBottom)/2
+  local radius=math.max(4,math.min(cx-8*unit,(plotBottom-plotTop)/2-unit))
   for ring=1,3 do
    local r=radius*ring/3
    for segment=0,23 do
@@ -302,8 +306,9 @@ local function drawExpanded(entries)
   end
   line(cx-radius,cy,cx+radius,cy,grid)
   line(cx,cy-radius,cx,cy+radius,grid)
-  label(cx-2*unit,cy-radius-8*unit,'N',soft,6*unit)
-  label(inset*2,bottom-8*unit,dimension,soft,split-inset*3)
+  if not compact then
+   label(inset*2,bottom-11*unit,dimension:match('([^:]+)$') or dimension,soft,split-inset*3)
+  end
   for _,entry in ipairs(entries) do
    local pos,state=entry.last,runtime[entry.name]
    if pos and state and state.online and pos.dim==dimension then
@@ -315,15 +320,15 @@ local function drawExpanded(entries)
     local size=focused and 4*unit or 2*unit
     rect(px-size/2,py-size/2,size,size,focused and fg or accent)
     if focused then
-     label(math.max(inset*2,math.min(px+3*unit,split-22*unit)),py-5*unit,
+     label(math.max(inset*2,math.min(px+3*unit,split-22*unit)),math.max(plotTop,math.min(py-5*unit,plotBottom-9*unit)),
       displayName(entry),fg,split-math.max(inset*2,math.min(px+3*unit,split-22*unit))-unit)
     end
    end
   end
  end
- local listTop=top+12*unit
- local details=selectedTarget and 20*unit or 0
- local rowHeight=10*unit
+ local listTop=top+13*unit
+ local details=selectedTarget and (compact and 13 or 25)*unit or 0
+ local rowHeight=13*unit
  local rows=math.max(1,math.floor((bottom-listTop-details)/rowHeight))
  local pages=math.max(1,math.ceil(#entries/rows))
  page=math.min(page,pages)
@@ -349,13 +354,13 @@ local function drawExpanded(entries)
   if pos and state and state.online and pos.dim==dimension then
    text=text..(' / %.0fb'):format(math.sqrt((pos.x-origin.x)^2+(pos.z-origin.z)^2))
   end
-  label(right+inset,y+2*unit,text,accent,cw-inset*2)
-  if pos then
+  label(right+inset,y+2*unit,text,accent,cw-inset*2,card)
+  if pos and not compact then
    local detail=tab=='GLOBAL' and pos.dim or ('%d %d %d'):format(math.floor(pos.x),math.floor(pos.y),math.floor(pos.z))
-   label(right+inset,y+11*unit,detail,fg,cw-inset*2)
+   label(right+inset,y+14*unit,detail,fg,cw-inset*2,card)
   end
  end
- local labels={'ZOOM+','ZOOM-',follow and 'CENTRO' or 'SEGUIR','ANT','PROX'}
+ local labels={'+','-',follow and 'BASE' or (compact and 'FOCO' or 'SEGUIR'),'<','>'}
  local actions={
   function() db.range=math.max(32,db.range/2); save() end,
   function() db.range=math.min(33554432,db.range*2); save() end,
