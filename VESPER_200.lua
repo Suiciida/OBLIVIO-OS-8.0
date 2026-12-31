@@ -120,7 +120,19 @@ local function operate(member,label,op)
  notice(r.ok and (r.message or 'OPERATION ACCEPTED') or r.error,r.ok)
 end
 local function puppetRequest(member,action,extra)
- local reply=rpc({op='puppet',target=member.id,action=action,victim=action=='toy' and extra or nil,
+ local operator
+ if action=='body' or action=='toy' or action=='guard' then
+  local options=rpc({op='puppet_operators'})
+  if not options.ok or type(options.names)~='table' then
+   notice(options.error or 'UPDATE OMNIS')
+   return false
+  end
+  if #options.names==0 then notice('NO PUPPET OPERATOR ONLINE'); return false end
+  local index=#options.names==1 and 1 or pick('OPERADOR PUPPET',options.names)
+  if not index then return false end
+  operator=options.names[index]
+ end
+ local reply=rpc({op='puppet',target=member.id,action=action,operator=operator,victim=action=='toy' and extra or nil,
   direction=action=='step' and extra or nil})
  if not reply.ok then notice(reply.error or 'PUPPET FAILED') end
  return reply.ok
