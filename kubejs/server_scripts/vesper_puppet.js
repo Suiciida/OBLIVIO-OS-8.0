@@ -87,11 +87,16 @@ function puppetEnd(server, session, member) {
     puppetStore(server);
 }
 
-function puppetStep(server, member, dx, dy, dz, facing) {
+function puppetMoveResult(server, member, dx, dy, dz, facing) {
     const level = member.level;
-    if (!level.noCollision(member, member.boundingBox.move(dx, dy, dz))) return false;
-    return server.runCommandSilent('execute as ' + puppetName(member) + ' at @s run tp @s ' + (member.x + dx) + ' ' +
-        (member.y + dy) + ' ' + (member.z + dz) + (facing || '')) > 0;
+    if (!level.noCollision(member, member.boundingBox.move(dx, dy, dz))) return 'PUPPET PATH BLOCKED';
+    const coordinates = [member.x + dx, member.y + dy, member.z + dz].map(value => value.toFixed(8));
+    return server.runCommandSilent('execute as ' + puppetName(member) + ' at @s run tp @s ' +
+        coordinates.join(' ') + (facing || '')) > 0 ? true : 'PUPPET TELEPORT FAILED';
+}
+
+function puppetStep(server, member, dx, dy, dz, facing) {
+    return puppetMoveResult(server, member, dx, dy, dz, facing) === true;
 }
 
 function puppetBodyStep(server, member, direction) {
@@ -103,11 +108,11 @@ function puppetBodyStep(server, member, direction) {
     };
     if (direction === 'turn_left' || direction === 'turn_right') {
         const turn = direction === 'turn_left' ? -30 : 30;
-        return server.runCommandSilent('execute as ' + puppetName(member) + ' at @s run tp @s ~ ~ ~ ~' + turn + ' ~') > 0;
+        return server.runCommandSilent('execute as ' + puppetName(member) + ' at @s run tp @s ~ ~ ~ ~' + turn + ' ~') > 0 ? true : 'PUPPET TURN FAILED';
     }
-    if (!Object.prototype.hasOwnProperty.call(moves, direction)) return false;
+    if (!Object.prototype.hasOwnProperty.call(moves, direction)) return 'INVALID PUPPET DIRECTION';
     const move = moves[direction];
-    return puppetStep(server, member, move[0] * 0.65, move[1] * 0.65, move[2] * 0.65);
+    return puppetMoveResult(server, member, move[0] * 0.65, move[1] * 0.65, move[2] * 0.65);
 }
 
 function puppetAdvance(server, member, target, distance) {
@@ -191,7 +196,8 @@ function puppetRequest(server, member, request) {
             puppetStore(server);
             return true;
         }
-        if (!puppetBodyStep(server, member, request.direction)) return 'MOVEMENT_BLOCKED_OR_INVALID';
+        const result = puppetBodyStep(server, member, request.direction);
+        if (result !== true) return result;
         current.anchor = puppetPosition(member);
         puppetStore(server);
         return true;
