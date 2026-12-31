@@ -9,10 +9,11 @@ local bx,by,bz=commands.getBlockPosition(); db.origin=db.origin or {x=bx,y=by,z=
 -- CC:Expanded bitmap display.
 local gpu,gpuName,screenW,screenH
 local gpuBinding=0
+local triedResolution={}
 local gpuError='GPU aguardando conexao'
 local function graphics(device)
  return device and type(device.filledRectangle)=='function' and type(device.drawText)=='function'
-  and type(device.fill)=='function' and type(device.line)=='function' and type(device.getSize)=='function' and type(device.sync)=='function'
+  and type(device.getSize)=='function' and type(device.sync)=='function'
 end
 local function bind()
  gpu,gpuName=nil,nil
@@ -27,13 +28,27 @@ local function bind()
     if device.refreshSize then device.refreshSize() end
     return device.getSize()
    end)
-   if ok and type(w)=='number' and type(h)=='number' and w>=128 and h>=96 then
+   if ok and type(w)=='number' and type(h)=='number' and w>0 and h>0 then
+    if (w<128 or h<96) and device.setSize and not triedResolution[name] then
+     triedResolution[name]=true
+     for _,resolution in ipairs({32,64}) do
+      local changed,newW,newH=pcall(function()
+       device.setSize(resolution)
+       if device.refreshSize then device.refreshSize() end
+       return device.getSize()
+      end)
+      if changed and type(newW)=='number' and type(newH)=='number' and newW>0 and newH>0 then
+       w,h=newW,newH
+       if w>=128 and h>=96 then break end
+      end
+     end
+    end
     gpu,gpuName,screenW,screenH=device,name,w,h
     gpuBinding=gpuBinding+1
     gpuError=nil
     return
    end
-   gpuError=ok and 'Tela bitmap precisa de pelo menos 128x96 pixels' or tostring(w)
+   gpuError=ok and (name..': tela bitmap '..tostring(w)..'x'..tostring(h)..' / confira a conexao da tela') or (name..': '..tostring(w))
   end
  end
 end
@@ -164,6 +179,15 @@ end
 
 local function drawExpanded(entries)
  local W,H=screenW,screenH
+ if W<128 or H<96 then
+  hits={}
+  gpu.filledRectangle(0,0,W,H,-15988715)
+  gpu.filledRectangle(0,0,math.min(3,W),H,-4756004)
+  if W>=36 and H>=10 then gpu.drawText(4,1,'OMNIS',-1312015,0,1,0) end
+  if W>=55 and H>=22 then gpu.drawText(4,12,W..'x'..H,-3685143,0,1,0) end
+  gpu.sync()
+  return
+ end
  local unit=math.max(1,math.floor(math.min(W/160,H/105)))
  local fg,soft,accent=-1312015,-3685143,-4756004
  local background,panel,card,active,grid=-15988715,-15133923,-14147030,-12698812,-12500918
@@ -173,7 +197,13 @@ local function drawExpanded(entries)
   if w>=1 and h>=1 then gpu.filledRectangle(math.floor(x),math.floor(y),math.floor(w),math.floor(h),c) end
  end
  local function line(x,y,a,b,c)
-  gpu.line(math.floor(x),math.floor(y),math.floor(a),math.floor(b),c)
+  if gpu.line or gpu.lineS then
+   local drawLine=gpu.line or gpu.lineS
+   drawLine(math.floor(x),math.floor(y),math.floor(a),math.floor(b),c)
+  else
+   local steps=math.max(1,math.ceil(math.max(math.abs(a-x),math.abs(b-y))))
+   for i=0,steps do rect(x+(a-x)*i/steps,y+(b-y)*i/steps,1,1,c) end
+  end
  end
  local function label(x,y,value,c,width,size)
   size=size or unit
@@ -207,7 +237,7 @@ local function drawExpanded(entries)
  local split=math.floor(W*.55)
  local right=split+inset
  local cw=W-right-inset
- gpu.fill(background)
+ rect(0,0,W,H,background)
  rect(0,0,W,header,panel)
  rect(0,0,unit,header,accent)
  label(inset,3*unit,'OMNIS / BELLADONNA',fg,split-inset*2)
@@ -1108,8 +1138,11 @@ local function admin()
    local ok,err=pcall(device.setSize,resolution)
    if ok then bind(); print(gpuError or 'Resolucao atualizada') else print(err) end
   else print('Use GPU-RES 16, 32 ou 64 com uma GPU conectada') end
- elseif cmd=='gpu-status' then print(gpuError or ('GPU '..gpuName..' / '..screenW..'x'..screenH))
- elseif cmd=='gpu-retry' then bind(); print(gpuError or ('GPU '..gpuName))
+ elseif cmd=='gpu-status' then
+  print(gpuError or ('GPU '..gpuName..' / '..screenW..'x'..screenH))
+  if gpu and (screenW<128 or screenH<96) then print('Tela detectada. O radar completo requer 128x96.') end
+  if not gpu then for _,name in ipairs(peripheral.getNames()) do print(name..' / '..tostring(peripheral.getType(name))) end end
+ elseif cmd=='gpu-retry' then triedResolution={}; bind(); print(gpuError or ('GPU '..gpuName))
  elseif cmd=='archives' then for i=math.max(1,#events-12),#events do local e=events[i]; print(e.name..' '..e.status) end
  elseif cmd=='follow' then follow=not follow; print('Follow: '..tostring(follow))
  elseif cmd=='menu' then print('01 Register | 02 Remove | 03 Targets | 04 Range | 05 GPU | 06 Archives | 07 Follow | 08 Diagnostics')
