@@ -99,6 +99,7 @@ local function poll()
   sleep(1)
  end
 end
+local busy=false
 local function deployment(nick,mode)
  if mode=='return' then
   local p=db.returnPosition
@@ -364,6 +365,7 @@ local function touch()
  end
 end
 
+local signalBars={}
 local function signalWorker()
  while true do
   for n,m in pairs(signalBars) do
