@@ -10,6 +10,7 @@ local bx,by,bz=commands.getBlockPosition(); db.origin=db.origin or {x=bx,y=by,z=
 local gpu,gpuName,screenW,screenH
 local gpuBinding=0
 local triedResolution={}
+local useScanlines=false
 local gpuError='GPU aguardando conexao'
 local function graphics(device)
  return device and type(device.filledRectangle)=='function' and type(device.drawText)=='function'
@@ -45,6 +46,7 @@ local function bind()
     end
     gpu,gpuName,screenW,screenH=device,name,w,h
     gpuBinding=gpuBinding+1
+    useScanlines=false
     gpuError=nil
     return
    end
@@ -193,9 +195,24 @@ local function drawExpanded(entries)
  local online,offline=-7151880,-5797735
  hits={}
  local function rect(x,y,w,h,c)
-  local left,top=math.max(0,math.floor(x)),math.max(0,math.floor(y))
-  local right,bottom=math.min(W-1,math.floor(x+w)),math.min(H-1,math.floor(y+h))
-  if right>left and bottom>top then gpu.filledRectangle(left,top,right-left,bottom-top,c) end
+  local left,top=math.max(1,math.floor(x)),math.max(1,math.floor(y))
+  local right,bottom=math.min(W-2,math.ceil(x+w)-1),math.min(H-2,math.ceil(y+h)-1)
+  if right<left or bottom<top then return end
+  local drawLine=gpu.line or gpu.lineS
+  if not useScanlines then
+   local ok,reason=pcall(gpu.filledRectangle,left,top,right-left+1,bottom-top+1,c)
+   if ok then return end
+   if not drawLine or not tostring(reason):lower():find('out of boundary',1,true) then
+    error(('RETANGULO %d,%d a %d,%d / %dx%d: %s'):format(left,top,right,bottom,W,H,tostring(reason)),0)
+   end
+   useScanlines=true
+  end
+  for row=top,bottom do
+   local ok,reason=pcall(drawLine,left,row,right,row,c)
+   if not ok then
+    error(('LINHA %d,%d a %d,%d / %dx%d: %s'):format(left,row,right,row,W,H,tostring(reason)),0)
+   end
+  end
  end
  local function line(x,y,a,b,c)
   if gpu.line or gpu.lineS then
